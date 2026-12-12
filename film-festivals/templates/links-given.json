@@ -1,0 +1,4 @@
+{
+ "_about": "Which link each festival was given, by festival id; check_links.py compares each link's live_until (film.json links) with the date the festival needs it until. Write it when the entry is made, from what the form actually received.",
+ "example-shorts-2027": [{"link": "screener-private", "given_on": "<YYYY-MM-DD>", "source": "<the confirmation, or the form as submitted>"}]
+}

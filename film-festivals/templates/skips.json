@@ -1,0 +1,6 @@
+{
+ "_about": "Festivals the filmmaker decided to skip, by id: {date, by, words, note}. The page's Skip button marks a festival in the browser only and copies a one-line instruction; the skip becomes permanent when it is written here and the page is rebuilt. A skip keeps its reason; audit_skips.py lists it for a re-check later.",
+ "skips": {
+  "example-unknown-fee": {"date": "<YYYY-MM-DD>", "by": "<the filmmaker>", "words": "<their words>", "note": "<why, if they said>"}
+ }
+}

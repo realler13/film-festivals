@@ -1,0 +1,27 @@
+{
+ "_about": "The film's answers to festival forms, by key (the answer bank). A form field in form-answers.json is mapped to one key, or to a literal. A value is: a literal; 'paperwork:<heading start>' (that section of PAPERWORK.md); 'path:<path inside the upload folder>' (a file; 'download': true to offer it on the page); or the entry 'own' (the filmmaker's own detail: email, phone, address, birth date, nationality, platform passwords; never stored here, the page shows OWN). 'call': true marks a value the filmmaker decides (the page colours it). AI-disclosure answers come from the film's recorded tools (PAPERWORK.md), never written fresh per form.",
+ "answers": {
+  "title": {"value": "<Title>"},
+  "runtime": {"value": "<m:ss> (<seconds> s; <frames> frames at <fps> fps)"},
+  "completion_date": {"value": "<YYYY-MM-DD>"},
+  "country_production": {"value": "<country>", "call": true},
+  "language": {"value": "<language(s)>"},
+  "dialogue": {"value": "<spoken / sung / none>"},
+  "logline": {"value": "paperwork:Logline"},
+  "synopsis_short": {"value": "paperwork:Short synopsis"},
+  "synopsis_long": {"value": "paperwork:Long synopsis"},
+  "ai_note": {"value": "paperwork:AI tools and workflow note"},
+  "ai_tools_list": {"value": "paperwork:Tools list"},
+  "credits": {"value": "paperwork:Credits"},
+  "human_roles": {"value": "paperwork:Human roles"},
+  "director_name": {"value": "<the name as credited>"},
+  "director_bio": {"value": "paperwork:Director bio"},
+  "rights": {"value": "paperwork:Rights and consents statement"},
+  "screener_file_subs": {"value": "path:festivals/screener-1080-captions.mp4"},
+  "subtitle_file": {"value": "path:festivals/captions/<slug>.en.srt", "download": true},
+  "screener_link": {"value": "<the private link, or: not made yet>", "call": true},
+  "genre": {"value": "<genre>", "call": true},
+  "nationality": {"value": "Your call: see this festival's nationality note.", "call": true},
+  "own": {"value": "Your own detail (not stored here)", "own": true}
+ }
+}

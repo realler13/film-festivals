@@ -1,0 +1,70 @@
+# film-skills: the skills' source, tools and the claude.ai zips.
+
+# ---- Secrets: never commit ----
+.env
+.env.*
+*.env
+*.env.*
+*.pem
+*.key
+credentials*.json
+secrets*.json
+
+# ---- Dependencies, caches, build output ----
+node_modules/
+.remotion/
+.cache/
+__pycache__/
+*.pyc
+.ruff_cache/
+.venv/
+*.part
+*.ytdl
+*.tmp
+
+# ---- Media (kept local; see MEDIA.md) ----
+*.mp4
+*.MP4
+*.mov
+*.MOV
+*.mkv
+*.webm
+*.wav
+*.mp3
+*.m4a
+*.flac
+*.aac
+*.ogg
+*.png
+*.PNG
+*.jpg
+*.JPG
+*.jpeg
+*.webp
+*.gif
+*.tif
+*.tiff
+*.exr
+*.psd
+*.zip
+*.tar
+*.tar.gz
+*.tgz
+*.npy
+*.onnx
+
+# ---- Snapshots and renders ----
+checkpoints/
+# (the existing checksum manifests in checkpoints/ are tracked; add a new one with git add -f)
+exports/
+tries/
+
+# install.sh writes this marker only into installed copies, never here
+.film-skills
+
+# ---- Kept on purpose ----
+# dist/*.zip are the claude.ai upload packages (built from skills/, about 0.9 MB in all)
+!dist/*.zip
+
+# ---- Private word list for the public scan (may hold a secret title): never commit ----
+release/forbid*.txt

@@ -1,0 +1,22 @@
+{
+ "_about": "Stills, posters, banners and frames for make_images.py, at each festival's own spec. Sources are exact frames of the master (zero-based) or the filmmaker's photos from photo_folder only (a folder they name; never a photo library or a cloud account). Enlargement is recorded as enlarged_by. Paths are relative to this file.",
+ "slug": "<slug>",
+ "master": "../../master/out/<slug>-master-vNN.mov",
+ "fps": 30,
+ "photo_folder": "<a folder the filmmaker names, or leave out>",
+ "sources": {
+  "still-1": {"frame": 144},
+  "still-2": {"frame": 4081},
+  "portrait": {"photo": "<file in photo_folder>", "crop": [0, 0, 1800, 2400]}
+ },
+ "sets": [
+  {"name": "stills", "size": [3840, 2160], "dpi": null, "quality": 92, "sources": ["still-1", "still-2"]},
+  {"name": "stills-300dpi", "size": [3840, 2160], "dpi": 300, "max_mb": 3, "quality": 95, "sources": ["still-1", "still-2"]},
+  {"name": "frames-1920", "size": [1920, 1080], "quality": 92, "sources": ["still-1", "still-2"]}
+ ],
+ "posters": [
+  {"name": "poster-a", "source": "still-1", "size": [2000, 3000], "x": 1200, "darken_from": 1750, "darken": 0.82,
+   "title": {"image": "<the title wordmark SVG or PNG>", "width": 1500, "top": 2230, "colour": [255, 176, 112]},
+   "lines": [{"text": "a film by <name as credited>", "font": "../../../public/fonts/<face>.ttf", "size": 64, "gap": 120}, {"text": "<YYYY>", "font": "../../../public/fonts/<face>.ttf", "size": 58, "gap": 46}]}
+ ]
+}

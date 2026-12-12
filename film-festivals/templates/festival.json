@@ -1,0 +1,100 @@
+{
+ "_about": "One festival record (the unit of a festival catalog). A film's festivals.json is {\"_about\": ..., \"checked\": \"YYYY-MM-DD\", \"festivals\": [records like this one]}. A fact not on the official pages is 'not recorded' or 'not confirmed', never a guess. 'recommendation' starts with one of: enter, wait, submitted, skip, not eligible, closed, watch (the builders read that first word). 'requirements' are the rules check_entry.py compares with the film, each with its source and the day it was read. The example below is fictional (example.org).",
+ "id": "example-shorts-2027",
+ "name": "Example Shorts Festival 2027, Music Video",
+ "organiser": "<the organiser named on the official site, or: not recorded>",
+ "venue": "<city and venue, or: online only, or: not recorded>",
+ "category": "Music Video (any genre, under 10 minutes)",
+ "deadline": "2027-01-31",
+ "deadline_note": "regular deadline, 23:59 local time (UTC+1); late deadline 2027-02-28",
+ "fee_applies": "EUR 15 to 31 Jan 2027, EUR 20 to 28 Feb 2027 (per film, VAT included)",
+ "cash_prize": "none stated",
+ "link": "https://example.org/submit",
+ "platform": "filmfreeway",
+ "recommendation": "enter: a real festival with a venue, a named team and a music video category; online release allowed",
+ "premiere_or_release": "No premiere requirement. 'Films available online may be submitted.' (rules, section 3)",
+ "materials": "screener link or file, one still at least 1920x1080, English subtitles for non-English dialogue",
+ "rights_and_ai": "AI tools allowed if declared; the entrant must hold the music rights",
+ "confidence": "high: rules read on the official site, a second reader agreed",
+ "red_flag_level": "none",
+ "red_flag_reason": "",
+ "nationality_note": "",
+ "sources": [
+  "https://example.org/rules (read <YYYY-MM-DD>)",
+  "https://example.org/submit (read <YYYY-MM-DD>)"
+ ],
+ "checked_on": "<YYYY-MM-DD>",
+ "needs_link_until": "2027-06-30",
+ "requirements": [
+  {
+   "kind": "subtitles",
+   "rule": {
+    "required_langs": [
+     "en"
+    ],
+    "exempt_music_video": false
+   },
+   "text": "English subtitles for non-English dialogue",
+   "source": "https://example.org/rules",
+   "read_on": "<YYYY-MM-DD>",
+   "second_reader": true,
+   "stricter_reading_kept": true
+  },
+  {
+   "kind": "images",
+   "rule": {
+    "stills_n": 1,
+    "min_wh": [
+     1920,
+     1080
+    ],
+    "dpi": null,
+    "max_mb": 5
+   },
+   "text": "one still, at least 1920x1080, under 5 MB",
+   "source": "https://example.org/rules",
+   "read_on": "<YYYY-MM-DD>"
+  },
+  {
+   "kind": "premiere",
+   "rule": {
+    "online_ok": true
+   },
+   "text": "Films available online may be submitted.",
+   "source": "https://example.org/rules",
+   "read_on": "<YYYY-MM-DD>"
+  },
+  {
+   "kind": "link",
+   "rule": {
+    "visibility": [
+     "unlisted",
+     "password",
+     "private"
+    ],
+    "live_until": "2027-06-30"
+   },
+   "text": "a private link live until the festival ends",
+   "source": "https://example.org/rules",
+   "read_on": "<YYYY-MM-DD>"
+  },
+  {
+   "kind": "ai",
+   "rule": {
+    "banned": [],
+    "required_tools": [],
+    "min_tools": null,
+    "fully_ai_banned": false
+   },
+   "text": "AI allowed if declared",
+   "source": "https://example.org/rules",
+   "read_on": "<YYYY-MM-DD>"
+  }
+ ],
+ "risk": {
+  "mill_signals": [],
+  "charges_for_awards": false,
+  "evidence": "one edition a year, a venue, a named programme team, a jury list from the last edition"
+ },
+ "audit": null
+}

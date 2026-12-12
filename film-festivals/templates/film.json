@@ -1,0 +1,75 @@
+{
+ "_about": "The film's festival settings: everything that would otherwise be a constant in a builder. Lives in 13-final/launch/festivals/ beside the other data files. Paths are relative: 'root' to this folder, file paths to the root, upload names to the upload folder. Replace every <...> placeholder; write 'not recorded' where a fact is not known, never a guess. No personal details here: an email, phone, address, birth date or nationality is an 'own' answer, filled by the filmmaker on the form and never stored.",
+ "root": "../../..",
+ "person": "<first name as the filmmaker wants to be called on the page, or: the filmmaker>",
+ "film": {
+  "title": "<Title>", "slug": "<slug>", "runtime": "<m:ss>", "seconds": 0, "frames": 0, "fps": 30,
+  "form": "<music video | short film | documentary short>",
+  "subtitle_langs": ["en"],
+  "release": {"public_date": "<YYYY-MM-DD or null>", "short": "<17 Dec>", "where": "<YouTube>", "url": "<link or null>"}
+ },
+ "data": {
+  "festivals": "festivals.json", "plan": "submit.json", "fees": "fees.json", "answers": "answers.json",
+  "form_answers": "form-answers.json", "form_fields": "form-fields.json", "paperwork": "PAPERWORK.md",
+  "skips": "skips.json", "skip_audit": null, "requirements": null, "links_given": "links-given.json",
+  "profiles": {"festhome": "festhome-profile.json", "filmfreeway": "filmfreeway.json"}
+ },
+ "paperwork": {
+  "skip_prefixes": ["Source:", "Basis:"],
+  "skip_regex": ["^\\(Built from"],
+  "table_formats": [{"heading_starts": "Tools list", "format": "{0} ({1}): {2}"}]
+ },
+ "stages": [
+  {"key": "submitted", "order": -1, "label": "submitted", "tag": "SUBMITTED", "status": "submitted"},
+  {"key": "today", "order": 0, "label": "possible today (private link or upload)", "tag": "TODAY", "status": "todo"},
+  {"key": "after_release", "order": 1, "label": "after <17 Dec> (needs the public release)", "tag": "AFTER RELEASE", "status": "wait"},
+  {"key": "later", "order": 2, "label": "later: the call is not open yet", "tag": "LATER", "status": "later"},
+  {"key": "blocked", "order": 3, "label": "blocked: a required file does not exist", "tag": "BLOCKED", "status": "blocked"}
+ ],
+ "files": {
+  "screener-1080": {"path": "13-final/master/out/<slug>-screener-1080-vNN.mp4", "label": "1080p screener, plain", "video": true, "upload_as": "screener-1080-plain.mp4"},
+  "screener-1080-subs": {"path": "13-final/master/out/<slug>-screener-1080-subs-vNN.mp4", "label": "1080p screener, English captions burned in", "video": true, "upload_as": "screener-1080-captions.mp4"},
+  "still-1": {"path": "13-final/launch/out/festival/images/stills/<slug>-still-1-3840x2160.jpg", "label": "still 1, 3840x2160", "upload_as": "stills/<slug>-still-1.jpg"},
+  "recipe-pdf": {"path": "13-final/recipe/<slug>-recipe.pdf", "label": "recipe PDF (press kit)", "upload_as": "press/<slug>-recipe.pdf"},
+  "thumb-pick": {"path": null, "label": "the thumbnail the filmmaker picks (not picked yet)"}
+ },
+ "captions": [
+  {"path": "13-final/master/out/<slug>.en.srt", "lang": "en", "label": "English captions (sidecar)", "upload_as": "captions/<slug>.en.srt"}
+ ],
+ "token_aliases": {"stills": ["still-1"]},
+ "packages": {"dir": "packages", "token_paths": {"thumbs": "13-final/pages/thumbnails.html"}},
+ "publish_generated": {"path": "../publish.generated.json"},
+ "upload": {
+  "dir": "festivals",
+  "token_prose": {"thumbs": "the thumbnail options"},
+  "links": [],
+  "trees": [{"from": "13-final/launch/out/festival/thumbs", "glob": "<slug>-festival-thumb-*.jpg", "to": "thumbnails"}],
+  "remove_old": []
+ },
+ "deliverables": {"dialogue_list": null, "poster": null, "trailer": null, "press_kit": null, "dcp": null, "signed_form": null},
+ "images": [
+  {"name": "stills", "count": 3, "wh": [3840, 2160], "dpi": 300, "max_mb": 3}
+ ],
+ "links": [
+  {"key": "screener-private", "answer": "screener_link", "visibility": "unlisted", "from": null, "live_until": null, "note": "until the filmmaker deletes it"}
+ ],
+ "ai_profile": {"fully_ai": false, "tools": [{"name": "<tool>", "version": "<version or not recorded>", "stage": "<what it did>"}], "source": "PAPERWORK.md Tools list"},
+ "page": {
+  "back_html": "",
+  "wait_note": "need the public release",
+  "held_note": "deadlines after the hold date",
+  "caption_material": {"label": "English captions (only if the form takes a subtitle file)", "path": "captions/<slug>.en.srt"},
+  "answer_overrides": {"nationality": {"by_form": {}, "festival_field": "nationality_note", "template": "Your call. {note}"}},
+  "shared": [{"key": "filmfreeway", "t": "FilmFreeway project (fill once)", "url": "https://filmfreeway.com/projects", "from": "form"}],
+  "nav_short": [["^FilmFreeway project.*", "FilmFreeway"]],
+  "kit": [
+   {"t": "Links", "items": [{"l": "Screener link (private, lasts until deleted)", "answer_first_word": "screener_link"}]},
+   {"t": "Screeners", "items": [{"file": "screener-1080-plain.mp4", "l": "1080p screener, plain"}, {"file": "screener-1080-captions.mp4", "l": "1080p screener, English captions burned in"}]},
+   {"t": "Stills", "items": [{"dir": "stills"}]},
+   {"t": "Festival thumbnails (no logo)", "items": [{"dir": "thumbnails"}]},
+   {"t": "Subtitles", "items": [{"dir": "captions"}]},
+   {"t": "Press", "items": [{"dir": "press"}]},
+   {"t": "Texts", "items": [{"answers": [["logline", "Logline"], ["synopsis_short", "Short synopsis"], ["synopsis_long", "Long synopsis"], ["director_bio", "Director bio"], ["ai_note", "AI tools and workflow note"], ["credits", "Credits"], ["runtime", "Runtime"]]}]}
+  ]
+ }
+}
