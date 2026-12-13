@@ -39,6 +39,9 @@ def strings(obj, where=""):
             yield from strings(v, f"{where}[{i}]")
 
 
+_WARNED = set()   # unconfirmed submissions already reported in this run
+
+
 def die(msg: str):
     sys.exit(f"film-festivals: {msg}")
 
@@ -130,7 +133,13 @@ class Film:
                 die(f"{e['id']}: in the plan but not in festivals.json")
             if self.stages[e["when"]]["status"] == "submitted":
                 if not confirmed(e.get("submission") or byid[e["id"]].get("submitted")):
-                    die(f"{e['id']}: submission needs confirmation from the filmmaker or platform")
+                    # one entry without a confirmation must not stop the whole build (a dry run on a real film, 13 Dec 2026):
+                    # it is built as recorded and check_entry.py fails it until the confirmation is recorded
+                    if e["id"] in _WARNED:
+                        continue
+                    _WARNED.add(e["id"])
+                    print(f"WARN {e['id']}: recorded as submitted without a confirmation from the filmmaker or "
+                          f"platform: record it (check_entry.py fails this entry until then)", file=sys.stderr)
         entries = sorted(plan, key=lambda e: (self.stages[e["when"]]["order"], byid[e["id"]]["deadline"]))
         return fj, byid, entries
 

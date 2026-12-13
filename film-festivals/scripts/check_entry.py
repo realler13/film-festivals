@@ -21,7 +21,7 @@ a paid entry whose receipt is not checked, a planned festival whose
 deadline has passed and is not submitted; a festival without sources; a fee with no price steps and no "unknown".
 
   python3 check_entry.py 13-final/launch/festivals/film.json                  # every planned festival
-  python3 check_entry.py <film.json> --festival ia-play --today 2026-12-10    # one festival
+  python3 check_entry.py <film.json> --festival <festival-id> --today <YYYY-MM-DD>    # one festival
   python3 check_entry.py <film.json> --json entry-check.json
 Exit 0 when there are no failures, 1 otherwise. Reads only.
 """

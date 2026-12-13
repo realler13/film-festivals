@@ -18,6 +18,13 @@ in several forms makes it easy to miss one.
 
 ## 2. Find and verify calls
 
+**Search fresh, every time, for this film and this request** (director, 13 Dec 2026: "it needs to search for festivals
+based on the user's request, not at any case give any of the ones we found"). The skill carries no festival list,
+calendar or fee table, and its examples are fictional. Start from the film (genre and category, length, language,
+AI use, release date) and the request (region, budget, dates, kinds of festival), and read every call on its
+official pages today. Never offer a festival from memory, from another film's data or from an earlier run without
+reading it again.
+
 Search matching categories, festival sites, filmmaker recommendations and platforms such as
 FilmFreeway, Festhome, Movibeta, Filmfestplatform and Shortfilmdepot. Log queries and dates.
 
