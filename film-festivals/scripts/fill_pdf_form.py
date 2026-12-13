@@ -2,7 +2,7 @@
 """Prefill a festival's PDF entry form with the film's fields; the personal fields and the signature stay empty.
 
 A festival that takes entries by email often sends a PDF with form fields. This fills the film's own fields (title,
-running time, year, credited names, category, a member number) from a spec file and leaves every personal field
+running time, year, credited names, category) from a spec file and leaves every personal field
 empty for the filmmaker: name, address, city, state, zip, email, phone, birth date, signature, date. The script
 refuses to fill a field whose name looks personal, and checks after filling that those fields are still empty.
 The filmmaker reads the form, fills their own details and signs it themselves; this tool never stores a signature.
@@ -27,7 +27,7 @@ import tempfile
 from pathlib import Path
 
 PERSONAL = re.compile(r"\b(name|address|street|city|state|zip|postal|e-?mail|phone|mobile|birth|dob|signature|sign|date|"
-                      r"passport|nationality|citizenship|ssn|tax)\b", re.I)
+                      r"member(?:ship)?|passport|nationality|citizenship|ssn|tax|contact|telephone|country|surname|firstname|lastname)\b", re.I)
 CREDIT_OK = re.compile(r"\b(film|films|title|director|directors|producer|producers|writer|writers|company)\b", re.I)
 
 
@@ -44,7 +44,10 @@ def fields_of(pdf: Path):
 
 def personal(name: str) -> bool:
     """A field that holds the person's own details. 'Film's director' or 'Title' are credits, not personal."""
-    return bool(PERSONAL.search(name)) and not CREDIT_OK.search(name)
+    label = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", name.replace("_", " "))
+    if CREDIT_OK.search(label):
+        label = re.sub(r"\bname\b", "", label, flags=re.I)
+    return bool(PERSONAL.search(label))
 
 
 def same_pdf(a: Path, b: Path) -> bool:
@@ -65,7 +68,7 @@ def fill(spec: dict, base: Path, work: Path) -> Path:
     else:
         run("qpdf", str(src), str(p))
     never = set(spec.get("never", []))
-    for name in spec.get("fill", {}):
+    for name in set(spec.get("fill", {})) | set(spec.get("choices", {})):
         if name in never or personal(name):
             sys.exit(f"'{name}' looks like a personal field: it stays empty for the filmmaker (remove it from fill)")
     ids = {}
@@ -124,9 +127,10 @@ def main():
     if not a.out:
         sys.exit("give --out")
     spec = json.loads(a.spec.read_text(encoding="utf-8"))
-    with tempfile.TemporaryDirectory() as t:
+    a.out.parent.mkdir(parents=True, exist_ok=True)
+    # the work folder sits beside the output: a rename from /tmp fails across filesystems (EXDEV)
+    with tempfile.TemporaryDirectory(dir=a.out.parent, prefix=".fill-") as t:
         tmp = fill(spec, a.spec.parent, Path(t))
-        a.out.parent.mkdir(parents=True, exist_ok=True)
         if a.out.exists():
             if same_pdf(a.out, tmp):
                 print(f"{a.out}: unchanged"); return

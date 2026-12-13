@@ -6,9 +6,9 @@
 """Festival stills, posters, banners and frames at each festival's spec, from exact frames of the master or from
 photos in a folder the filmmaker names. Nothing is generated: every pixel comes from the film or the photo.
 
-  uv run --script make_images.py images.json --out 13-final/launch/out/festival/images
-  uv run --script make_images.py images.json --out <dir> --only stills-300dpi        # one set
-  uv run --script make_images.py images.json --check <dir>                          # verify files against the record
+  python3 make_images.py images.json --out 13-final/launch/out/festival/images
+  python3 make_images.py images.json --out <dir> --only stills-300dpi        # one set
+  python3 make_images.py images.json --check <dir>                          # verify files against the record
 
 Data (templates/images.json):
   master, fps          the master (relative to images.json) and its frame rate; frames are zero-based
@@ -26,6 +26,7 @@ DPI is written into the JPEG (JFIF density) and read back; a file over max_mb is
 enlarged_by: a festival's minimum size is then met by enlargement, and the record says so (no hidden upscaling).
 Never replaces a file. The record (<out>/images-record.json) holds every file's size, dpi, quality, source frame or
 photo, enlarged_by and SHA-256.
+Needs ffmpeg, ffprobe, numpy, opencv-python-headless and pillow (or `uv run`); rsvg-convert for an SVG wordmark.
 """
 from __future__ import annotations
 
@@ -38,9 +39,13 @@ import tempfile
 from functools import lru_cache
 from pathlib import Path
 
-import cv2
-import numpy as np
-from PIL import Image, ImageDraw, ImageFont
+try:   # needed to make pictures; --help (and --check) run without them
+    import cv2
+    import numpy as np
+    from PIL import Image, ImageDraw, ImageFont
+    MISSING = ""
+except ImportError as e:
+    MISSING = e.name
 
 HI_RGB = "flags=lanczos+accurate_rnd+full_chroma_int:in_color_matrix=bt709:in_range=tv"
 D: dict = {}
@@ -170,8 +175,8 @@ def save_jpeg(img: np.ndarray, path: Path, quality: int, dpi, max_mb):
     im = Image.fromarray(np.clip(img + 0.5, 0, 255).astype(np.uint8))
     q = quality
     while True:
-        tmp = path.with_name(path.stem + ".part.jpg")
-        kw = {"quality": q}
+        tmp = path.with_name(path.name + ".part")   # ends in .part, so freeze.sh skips it
+        kw = {"quality": q, "format": "JPEG"}
         if dpi:
             kw["dpi"] = (dpi, dpi)
         im.save(tmp, **kw)
@@ -205,6 +210,8 @@ def main():
         raise SystemExit(1 if bad else 0)
     if not a.out:
         raise SystemExit("give --out")
+    if MISSING:
+        raise SystemExit(f"missing Python module {MISSING}: pip install 'numpy<2.2' opencv-python-headless pillow, or run it with uv run")
     a.out.mkdir(parents=True, exist_ok=True)
     slug = D.get("slug", "film")
     recp = a.out / "images-record.json"

@@ -1,9 +1,7 @@
 {
- "_about": "Each festival's entry fee as dated price steps, read from fee_applies in festivals.json (the source when they disagree). A step is {amount, cur, until (last day it applies, inclusive), from (first day, when the call opens later)}; the page shows the step that applies on the viewer's day and when it changes. 'free': true for a free entry; 'unknown': a reason when the fee could not be read; 'approx': true when it was read from an aggregator; 'note' for anything else (per category, VAT, how many categories it covers); 'risk' for a one-line warning the page shows. 'rates' are fixed rates to USD, dated in '_note': not live, and the page says so.",
- "rates": {"USD": 1.0, "EUR": 1.08, "GBP": 1.3, "_note": "USD per unit, <source and date>. Not a live rate."},
+ "_about": "Each festival's entry fee as dated price steps, read from fee_applies in festivals.json (the source when they disagree). A step is {amount, cur, until (last day it applies, inclusive), from (first day, when the call opens later)}; the page shows the step that applies on the viewer's day and when it changes. 'free': true for a free entry; 'unknown': a reason when the fee could not be read; 'approx': true for a provisional official quote; 'note' for anything else (per category, VAT, how many categories it covers); 'risk' for a one-line warning the page shows. 'rates' are fixed rates to USD, dated in '_note': not live, and the page says so.",
+ "rates": {"USD": 1, "_note": "Add only sourced, dated conversion rates."},
  "festivals": {
-  "example-shorts-2027": {"steps": [{"amount": 15, "cur": "EUR", "until": "2027-01-31"}, {"amount": 20, "cur": "EUR", "until": "2027-02-28"}], "note": "per film, VAT included"},
-  "example-free-festival": {"free": true},
-  "example-unknown-fee": {"unknown": "the platform page returned an error; read it by hand"}
+  "example-shorts-2027": {"unknown": "Check the current category and form before quoting."}
  }
 }

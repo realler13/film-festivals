@@ -1,235 +1,156 @@
 ---
 name: film-festivals
-description: "Prepares a finished film's festival submissions and submits nothing: a sweep of calls read on official pages with a second reader and the stricter reading kept, laurel-mill signals, premiere, online-release and AI-tool rules, fees as dated price steps, skips that keep their reason and are re-audited, the paperwork and answer bank, one package per festival in order, an upload folder, a price-first submissions page with the Kit, stills and posters at each spec, festival thumbnails, a dialogue list PDF, a translation check, a PDF entry form without personal fields, and checks on links, requirements and entries. Status only from a confirmation; every payment, upload or send waits for the filmmaker's yes. Use when asked to find festivals, prepare the festival pack, build the submissions page, is this festival legit, fill the entry form, make festival stills, make a dialogue list, or re-check the skipped festivals."
+description: "Prepare a film for festival entry. Research official calls, check eligibility, deadlines, fees and screener links, build form answers and upload folders, and audit skips and confirmations. The filmmaker submits."
 ---
 
-# Film festivals
+# Prepare festival entries
 
-Folders: work inside the project layout of film-project; this skill's data and outputs live in
-`13-final/launch/festivals/` (data files, `packages/`, `media/` for festival-specific pictures and forms) and the
-festival outputs in `13-final/launch/out/festival/`; the upload folder is the film's social folder when there is one
-(`<social>/<project>/3-festivals/`), else `13-final/launch/festivals/upload/`. Never create new top-level folders;
-run check_layout.py before reporting done.
+## 1. Start with the master
 
-A page is done only when its screenshots at desktop and 390 px, light and dark, have been looked at.
+Read the final lock and production record (`film-finish` §§1 and 5-7). Check the proposed release
+with `film-launch` §8 before it closes a call. Use `13-final/launch/festivals/` for the data,
+blank forms in `media/` and generated instructions in `packages/`. Put picture and document
+exports in `13-final/launch/out/festival/`. Map other layouts in `film.json`.
 
-**This skill prepares and never submits.** It finds and reads calls, writes the film's paperwork, builds a package
-per festival and the files the forms take, and checks them. The filmmaker logs in, fills their own details, ticks
-the rights boxes, pays and sends. Nothing here pays, uploads, emails, posts or presses a form's submit button; any
-such step is named, with its target and amount, and waits for the filmmaker's yes in their own words.
+Start with `templates/film.json` and adapt the examples in `templates/`. Follow
+`references/data.md` for each field and path base. Keep one film record. Changing a deadline
+in several forms makes it easy to miss one.
 
-It starts when film-finish has a final master and the recipe exists (both are deliverables festivals ask for), and
-runs beside film-launch: the public release date decides which calls are open (section 5).
+## 2. Find and verify calls
 
-## 1. The data, and where every fact lives
+Search matching categories, festival sites, filmmaker recommendations and platforms such as
+FilmFreeway, Festhome, Movibeta, Filmfestplatform and Shortfilmdepot. Log queries and dates.
 
-One fact, one file; every page and package is rebuilt from the data and never edited by hand.
+- Read the current edition's rules, call, FAQ and entry form. Record URL and date per fact.
+  Mark listing-only claims. Aggregators point to leads. Never fill a gap (fee, deadline, eligibility, premiere or AI rule) from memory or another year's
+  edition; write "not recorded" or "not confirmed" and show it as a risk.
+- Give exclusion risks a second independent reading. For agent teams follow `film-workflows` §1.
+  Compare premiere, online release, runtime, AI, subtitles, fees and rights. Keep both readings
+  and apply the stricter one until written clarification arrives.
+- Use `templates/festival.json` for one record inside the catalog. Include the deadline's zone
+  or “zone unknown”, venue, organiser, category, fee steps, prize, materials, residence rules,
+  confidence, risks and recommendation. Keep unresolved facts explicit.
 
-| File (in `13-final/launch/festivals/`) | Holds | Written by |
-|---|---|---|
-| `film.json` | the film's festival settings: file table, stages, the page's labels, the Kit, links, images, AI profile (`templates/film.json`) | Claude, once per film |
-| `festivals.json` | one record per festival, read on its official pages (`templates/festival.json`) | the sweep, by hand |
-| `submit.json` | how to submit, per festival: stage, files, steps, fields in the form's order, the recorded submission (`templates/submit.json`) | Claude, from the forms |
-| `fees.json` | each fee as dated price steps (`templates/fees.json`) | Claude, from `fee_applies` |
-| `PAPERWORK.md` | the texts every form reuses (`templates/PAPERWORK.md`) | Claude drafts, the filmmaker approves |
-| `answers.json` | the answer bank: one value per key; personal details are `own`, never stored (`templates/answers.json`) | Claude |
-| `form-answers.json`, `form-fields.json` | each form's fields mapped to answer keys, with the form's own limits | Claude, from each form |
-| `skips.json` | skips the filmmaker decided, with their words (`templates/skips.json`) | from the filmmaker |
-| `links-given.json` | which link each festival received (`templates/links-given.json`) | when an entry is made |
-| `requirements.json` (optional) | structured requirements kept outside the records, keyed by festival id | the sweep |
+## 3. Screen for award sales
 
-`film.json` maps roles to file names (`data`), so an older project keeps its own names. No absolute paths
-anywhere in the data: name files by their key in `film.json` `files`; `check_entry.py` lists every absolute path it
-finds. No personal details either: email, phone, address, birth date, nationality, member numbers and passwords are
-`own` answers the filmmaker types on the form.
+A fee can buy a trophy without reaching an audience. Record signals under `risk.mill_signals`.
+Recommend skipping at two signals unless the filmmaker decides otherwise.
 
-## 2. The sweep
+- Frequent editions, hundreds of winners or many near-identical award categories.
+- No verified venue, screening dates, programme, programmers or jury.
+- Awards sold after selection or a further charge to collect one.
+- Many identical sites under one organiser.
+- A fee out of proportion to the audience and prize, or judging before entries close.
 
-1. **Where to look.** The platforms (FilmFreeway, Festhome, Movibeta, Filmfestplatform, Shortfilmdepot), the
-   festivals' own sites, the categories that fit the film's form (music video, short, animation, AI film,
-   experimental), and the festivals named by people the filmmaker trusts. Record each search and the date.
-2. **Official source first.** Every fact in a record comes from the festival's own pages: rules, call, FAQ, entry
-   form. A platform listing is second; an aggregator or a blog is a lead, never a source. Each record keeps its
-   `sources` with the date each was read. A fact read only on a listing is marked as such ("Festhome listing says").
-3. **Second reader.** A second agent (another model or a fresh session) reads the same official pages for the
-   rules that can exclude the film: premiere, online release, runtime, AI, subtitles, fees, rights. Where the two
-   readings differ, **the stricter reading is kept** and the record says so (`stricter_reading_kept`), with both
-   readings in the text, until the festival answers a question in writing.
-4. **What a record says.** Deadline with the time zone (or "No time zone"), the fee that applies on each date, the
-   category, cash prize, venue, organiser, materials, premiere and release rules, AI and rights rules, the
-   nationality or residence rule, confidence and red flags, and a `recommendation` whose first word the builders read:
-   `enter`, `wait`, `submitted`, `skip`, `not eligible`, `closed`, `watch`.
-5. **Unknown is a value.** A fact that could not be read is "not recorded" or "not confirmed", and the page shows
-   it as a risk. Never fill a gap from memory or from another year's edition.
+Record a separate reason when a real festival has poor category fit or value.
 
-## 3. Laurel mills and red flags
+## 4. Keep skipped entries
 
-A laurel mill sells laurels: it takes fees and hands out awards to most entrants, with no venue, no audience and no
-named jury. Drop it in the sweep, with the signals in the record (`risk.mill_signals`), so it is not found again.
-Signals, any two of which mean a skip unless the filmmaker decides otherwise:
+Keep records and reasons in the plan's skip lists or `skips.json`. Skip on the page is local.
+Record the copied instruction and rebuild. A published rule or a reply can overturn a skip.
+Recheck monthly against §2 and set `reason_holds` to `yes`, `partly` with the surviving reason,
+`no` or `unverifiable`. Reconsider a failed reason with the filmmaker. The audit flags missing
+reviews, `no`, unreadable evidence, reviews older than 30 days and due `re_audit_on` dates.
+The recheck is read work from official sources: nothing is sent to a festival to check a skip.
 
-- monthly or "seasonal" editions, many award categories (Best Film by month, Honourable Mention, Finalist,
-  Semi-Finalist) and a winners page with hundreds of names;
-- no venue, no dates of a screening, no programme from past editions, no named programmers or jury;
-- awards, laurels, trophies or certificates sold after selection, or a fee to receive the award;
-- the same organiser running many "festivals" with the same template site;
-- a fee out of line with the prize and audience (for example USD 595 for a trophy with no cash);
-- rules that disagree with themselves on basics (eligibility, dates, judging dated before the close).
+## 5. Compare dates
 
-A real festival can still be a skip for this film: worth it only for one award, a fee too high for what it gives,
-a category that does not fit. Say which, in one line the page can show (`red_flag_reason`).
+Check each definition of world, territorial or regional premiere against screenings and online
+availability. Check whether that call accepts unlisted or password links; a private screener link is not a release. Report calls at risk
+before public release. Stage public-link requirements as `after_release`. Compare completion
+rules with `FINAL.md`. Apply a deadline hold via `hold_from` only on the filmmaker's instruction.
 
-## 4. Skips keep their reason, and are audited again
+## 6. Check AI eligibility
 
-A skip is a decision with a reason, not a deletion. The record stays, the plan's `skipped_by_filmmaker` (the
-filmmaker's skips) or `skipped_by_audit` lists name it, and the page shows it under Skipped with the reason.
+Build `ai_profile` and the paperwork's tools list from the recipe and journal. Keep versions as
+recorded or unknown. Compare banned tools, required tools, minimum counts, fully generated
+picture rules and disclosure forms. A missing version or a human edit cannot establish eligibility.
+Never write a disclosure fresh per form, round a tool away or credit a person with what a model did.
 
-Reasons go stale: a festival answers a question, publishes its rules, opens a category. `audit_skips.py` lists every
-skip with the result of its last audit, written as `reason_holds`:
+## 7. Prepare form answers
 
-- `yes`: the reason was re-read on the official pages and still holds;
-- `partly`: part of it holds (say which);
-- `no`: it no longer holds; the festival comes back to the to-do list;
-- `unverifiable`: the pages could not be read (closed, gone, a login wall).
+Use `templates/PAPERWORK.md` for reusable copy and `templates/answers.json` for the answer bank.
+Recount words after edits. Match credits to the crawl. Get approval for the bio, rights language
+and `call` answers such as category, genre and production country. Keep personal fields `own`.
+Never store contact details, membership numbers, signatures, private access codes or signed forms
+in the pack. Name filters miss files with innocent names. Review every upload mapping.
 
-A skip is due again when it was never audited, holds `no` or `unverifiable`, is older than 30 days, or its
-`re_audit_on` date has come. The audit is read work, done with the same official-source rule as the sweep; nothing
-is sent to a festival to check a skip.
+## 8. Plan and package
 
-## 5. Premiere and online release
+Follow each form in order in `submit.json`. The builder orders by stage then deadline.
+Submitted records come first in the template. Closed calls get cards and skips keep a summary.
+Each `packages/NN-id/SUBMIT.md` holds steps, file references, fields, sources and uncertainties.
+Keep one shared upload folder. Duplicating media per festival made corrections hard to track.
+Builders remove obsolete generated instructions, so keep handwritten notes elsewhere.
 
-Read every call's premiere and release rules against the film's real dates (`film.json` `film.release`):
+## 9. Confirm status and fees independently
 
-- **"Premiere"** (world, international, national, regional): the film must not have screened, or been public
-  online, in that area before the festival. A public YouTube release ends most premiere status worldwide.
-- **"Not available online"** or **"not publicly available"**: an unlisted or password link usually passes, a public
-  upload does not. A private screener link is not a release.
-- **"Made after"** a date, or **"completed in"** a year: the completion date, from `FINAL.md`.
-- **A festival that needs the public link** (an online festival, a contest judged by views): it waits for the
-  release; its stage is `after_release` and the page groups it under "Waiting for" the release date.
+An intended entry once appeared under Submitted. Keep “entering”, a cart or a started form in
+`progress`. Move to `submitted` only on explicit confirmation of completion from the filmmaker
+or evidence such as a platform confirmation, tracking reference or receipt. Record the date,
+route, category, source and confirmation, then rebuild. A missing receipt leaves the fee unchecked.
 
-When a rule could read two ways, the second reader and the stricter reading decide (section 2). Before the public
-release, list the calls that a release would close, so the filmmaker can decide in time whether to enter them first.
+Two entries marked free later proved paid. Compare the category and final checkout with the
+dated steps in `fees.json`. Keep any difference visible until resolved. Record the amount and
+currency actually paid separately. Never backfill a missing payment from today's quote.
 
-## 6. AI tools
+## 10. Leave submission to the filmmaker
 
-Many calls now have AI rules. Read them as rules, not as mood:
+Respect any spending hold the studio has set (`paid_hold_until` in `film.json`). Name each proposed payment, upload, link change,
+share, message, submission or post with its destination and amount. Wait for explicit permission
+for that action. The filmmaker logs in, supplies personal information, confirms rights, signs,
+pays and submits. Use offline checks unless the filmmaker agrees to `check_links.py --online`
+which sends a HEAD request per link. A working link can still expire during judging.
 
-- banned tools or kinds (`banned`), a fully-AI film banned (`fully_ai_banned`), tools that must be used
-  (`required_tools`, for a sponsor's contest), a minimum number of tools (`min_tools`), a disclosure form;
-- an AI festival or category that asks how the film was made.
+## 11. Prepare only requested materials
 
-The answers come from the film's own record: `PAPERWORK.md` "AI tools and workflow note" and "Tools list with
-versions", built from the recipe and the production journal (film-finish), with versions "as recorded" or "not
-recorded". Never write a disclosure fresh per form, never round a tool away, never claim a human did what a model
-did. `film.json` `ai_profile` lists the tools once; `check_entry.py` compares it with each festival's `ai` rule and
-calls a fully-AI ban a risk to read, not a pass.
+Run the scripts with `python3`. See their `--help` for options.
 
-## 7. The paperwork and the answer bank
+- `scripts/make_images.py images.json --out DIR` uses exact zero-based master frames or supplied
+  photos. Follow `templates/images.json` for dimensions, print dpi, JPEG caps and 2:3 poster
+  crops. Inspect the recorded quality and enlargement. Verify with `--check DIR`.
+- `scripts/make_thumbnails.py thumbnails.json --out DIR` uses `templates/thumbnails.json`.
+  Start with clean frames. Check full-size faces for blinks, blur and speech. Add approved words
+  with `--variants KEY`. Reserve `--youtube` for branded exports. Its 2 MB target is local.
+  Both image tools need NumPy, OpenCV and Pillow as listed in their headers, plus ffmpeg and
+  ffprobe. SVGs need rsvg-convert. For new generated art follow `film-director` §4.
+- `scripts/check_subs_translation.py ORIGINAL TRANSLATION` checks cue counts and timings,
+  two lines and 42 characters per line, and warns on fast or unchanged cues. Get a native
+  reader or filmmaker to approve the words. `scripts/make_dialogue_list.py CAPTIONS --title TITLE
+  --out FILE.pdf` accepts SRT or WebVTT and optional `--translation FILE`. Use `--html-only`
+  to avoid launching Chromium. Leave PDF rendering to the lead. pdfinfo checks page count.
+- `scripts/fill_pdf_form.py --list BLANK.pdf` lists fields. With qpdf, pass a spec based on
+  `templates/pdf-form.json` and `--out FILE.pdf`. Fill film facts only and verify blank personal
+  fields on the result. A label like “Director phone” is still personal.
 
-`PAPERWORK.md` holds the texts every form reuses, one heading each (`templates/PAPERWORK.md`): title and basics,
-logline, short and long synopsis, the AI note and tools list, human roles, director bio (a draft the filmmaker
-approves), the rights and consents statement (the filmmaker reads and ticks every box), credits as in the end
-crawl, technical specs. Plain factual English; word counts after every edit; facts only from the project's files.
+## 12. Check and build
 
-`answers.json` maps keys to values; `form-answers.json` maps each form's fields to keys, in the form's order, with
-the form's limits (characters, words). A value can point at a paperwork section (`paperwork:Short synopsis`) or at a
-file in the upload folder (`path:festivals/...`). Fields marked `call` are the filmmaker's decision (the genre,
-the country of production, which category); the page shows them in a different colour.
+From the film root set `SKILLS` to the skills directory and `UPLOAD` to the parent of
+`upload.dir`: the film's shared social folder when there is one, else `13-final/launch/out/festival/`
+(inside the layout, so `check_layout.py` stays clean). For a standalone installation put the `film-books` scripts directory or its
+installed pagekit folder on `PYTHONPATH`. The default upload subfolder is `festivals`.
 
-## 8. Order of the packages
+```bash
+F="$SKILLS/film-festivals/scripts"
+data=13-final/launch/festivals/film.json
+python3 "$F/check_entry.py" "$data"
+python3 "$F/check_links.py" "$data"
+python3 "$F/audit_skips.py" "$data"
+python3 "$F/build_packages.py" "$data" --check
+python3 "$F/build_packages.py" "$data"
+python3 "$F/build_upload_folder.py" "$data" --dest "$UPLOAD"
+```
 
-`build_packages.py` writes one `packages/NN-id/SUBMIT.md` per planned festival, in this order: submitted first
-(the record), then by stage (`film.json` `stages`: possible today, after the release, later, blocked), and inside a
-stage by deadline, soonest first. Closed festivals get a card, skipped ones a summary card. Each SUBMIT.md says when,
-deadline with its note, category, the fee that applies, the link kind, the form's address, the files (paths from
-the project), the steps with `{file}` tokens resolved, every field with its value, what to do after, and what is
-still unconfirmed.
+Read gaps, risks and unchecked requirements even on exit 0. Use `--festival ID` on the entry
+check and `--md FILE` for the skip audit. Package `--check` validates inputs only. Rebuild after
+changes. Uploads use hard links by default. Use `--link symlink --paths-as DIR` for a scratch
+build, `--no-page` for files only, or `scripts/build_submissions_page.py film.json --dest DIR [--check]`
+for the page alone. Record delivered links and check lifetimes before deadlines and expiry.
 
-The page (`build_submissions_page.py`) puts the **price first**: the total at today's prices, what was spent, the
-next deadline, and each festival as a card with the fee that applies today and the next price step. Its tabs: To do
-(submit now; waiting for the release; later; held for the next film; watch), Submitted, Skipped, All. Filters: free
-only, hide the waiting ones, search. Each card opens a panel with how to submit, steps, files and form answers with
-copy buttons; the Kit holds what every form reuses. The page sends nothing: Skip marks a card in the browser only and
-copies a one-line instruction; the skip becomes real when it is written to `skips.json` and the page is rebuilt.
+## 13. Review and report
 
-## 9. Status only from a confirmation
-
-A festival is `submitted` only when there is a confirmation: an order or tracking number, a receipt, the platform's
-confirmation page, the festival's email. `submission` in `submit.json` records the date, platform, category, fee
-paid and the confirmation as it reads (`"confirmation": "FilmFreeway order 1234567, email of 10 Dec"`). A started
-form, a cart, "should be done" or "the filmmaker said they would" is not a submission; the stage stays where it was
-and the page can note "started". `check_entry.py` fails a submitted entry without a confirmation, or one that says
-"pending" or "not yet", and warns when it has no reference number or an unchecked receipt for a paid entry.
-
-## 10. Every outward action needs the filmmaker's yes
-
-Ask, naming the action, the target and the amount, and wait for a yes in the filmmaker's own words, before:
-paying a fee; uploading a file to a platform, a bucket or a drive; making a link public or sharing a folder;
-sending an email or a festival's contact form; pressing submit on any form; posting about a selection. A yes covers
-that one action. The skill's own checks are offline; `check_links.py --online` sends one HEAD request per link and
-is run only when the filmmaker agrees.
-
-## 11. Pictures and files at each festival's spec
-
-- **Stills and posters**: `make_images.py` with `templates/images.json`. Stills are exact frames of the master
-  (zero-based, decoded with an exact BT.709 conversion) or the filmmaker's photos from a folder they name. Sets at
-  each festival's size, dpi written into the JPEG (300 dpi for print), a size cap that lowers quality in steps and
-  records it. Posters are a 2:3 crop of a frame with the title and a line or two; an enlargement is recorded as
-  `enlarged_by`. Look at every poster before it goes in the Kit.
-- **Festival thumbnails**: `make_thumbnails.py` with `templates/thumbnails.json`: real frames, the title in the
-  film's own type, no channel logo (that is only with `--youtube`, for film-launch). Never replaces a file.
-- **Dialogue list**: `make_dialogue_list.py` makes an A4 PDF from the caption file (SRT or WebVTT), with a second
-  language column from a translation with identical timings.
-- **Subtitle translations**: `check_subs_translation.py` fails a translation whose cue count or timings differ from
-  the original, a line over 42 characters or a cue over 2 lines; warns on cues left untranslated and fast reading.
-  The filmmaker or a native reader approves the translation's words.
-- **PDF entry forms**: `fill_pdf_form.py --list` names the fields; a spec (`templates/pdf-form.json`) fills the
-  film's fields only and refuses every personal field (name, address, email, phone, birth date, signature, date);
-  the filled copy is checked by reading it back. The filmmaker fills their own details and signs.
-- **Screener links**: `film.json` `links` lists each link with its visibility and how long it lives.
-  `check_links.py` fails a festival given a link that dies before the festival needs it (a storage bucket's
-  lifecycle rule, a trial account) and names the links that last.
-
-## 12. Checks before reporting
-
-- `check_entry.py film.json`: per planned festival, the requirements against the film (subtitles, images, premiere,
-  link, AI, runtime, deliverables), the submission record, deadlines, sources, fees; absolute paths in the data.
-- `check_links.py film.json`: links against the festivals' needs.
-- `audit_skips.py film.json`: skips due for a re-check.
-- `build_packages.py film.json --check`: the packages are current.
-- The page's screenshots at 1440 and 390 px, light and dark, in the states that matter: the list, a panel with its
-  form answers, the Kit, Submitted, Skipped, free only, an empty search.
-
-## 13. Scripts
-
-All read `film.json` (in `13-final/launch/festivals/`); paths in it are relative to it. Standard library except the
-two image scripts (run with `uv run`, which reads their inline dependencies) and the PDF tools (qpdf, Chromium).
-
-| Script | Does |
-|---|---|
-| `scripts/build_packages.py film.json` | one SUBMIT.md per festival, in order; the cards for the release page (`publish_generated`) |
-| `scripts/build_upload_folder.py film.json --dest <folder>` | links every file the forms take into the upload folder (hard links, or `--link symlink`), one page per festival, then the submissions page |
-| `scripts/build_submissions_page.py film.json --out index.html` | the price-first page alone |
-| `scripts/check_entry.py film.json [--festival id]` | requirements, submission records, data lint |
-| `scripts/check_links.py film.json` | link lifetimes against each festival's need |
-| `scripts/audit_skips.py film.json [--md SKIP-AUDIT.md]` | skips and the ones due for a re-check |
-| `scripts/make_images.py images.json --out <folder>` | stills, dpi sets, frames, posters |
-| `scripts/make_thumbnails.py thumbnails.json --out <folder>` | festival thumbnails from real frames |
-| `scripts/make_dialogue_list.py <captions> --out list.pdf [--translation es.srt]` | dialogue list PDF |
-| `scripts/check_subs_translation.py en.srt es.srt` | a translation against its original |
-| `scripts/fill_pdf_form.py spec.json --out filled.pdf` | a PDF entry form's film fields |
-
-`scripts/festlib.py` is the shared reader (the film, its data files, paperwork sections, tokens, links).
-`references/data.md` describes every field of the data files.
-
-## 14. Order of work for a new film
-
-1. `film.json` from `templates/film.json`: the file table from the final folder, stages, links, AI profile.
-2. `PAPERWORK.md` and `answers.json`; the filmmaker approves the bio, the rights statement and the `call` answers.
-3. The sweep into `festivals.json` (sections 2 to 6), fees into `fees.json`; mills dropped, skips recorded.
-4. Stills, posters, thumbnails, dialogue list and translations the calls ask for (section 11).
-5. `submit.json` from each form, then `build_upload_folder.py` (packages first with `build_packages.py`).
-6. The checks of section 12; the screenshots; a short report: what can be entered today, what waits, total fees.
-7. The filmmaker enters, one festival at a time; each confirmation is recorded and the page rebuilt.
-8. Skips re-audited monthly; links re-checked before each deadline and before a bucket's lifecycle date.
+Check every poster and PDF. For `index.html` follow `film-books` §§6, 8-9. Have the lead inspect
+1440 and 390 px in both themes, every tab, held and waiting entries, free filter, search and
+empty results, open form, Kit, skip and undo, copy, checklist and any thumbnail pick.
+Run `film-project/scripts/check_layout.py` on the film. Lead with what can enter now, what
+waits, fees by currency, unresolved items and the recommended next decision.

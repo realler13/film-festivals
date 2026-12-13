@@ -23,7 +23,7 @@ import re
 import sys
 from pathlib import Path
 
-TC = re.compile(r"(\d{1,2}):(\d{2}):(\d{2})[,.](\d{3})\s*-->\s*(\d{1,2}):(\d{2}):(\d{2})[,.](\d{3})")
+TC = re.compile(r"(?:(\d{1,2}):)?(\d{2}):(\d{2})[,.](\d{3})\s*-->\s*(?:(\d{1,2}):)?(\d{2}):(\d{2})[,.](\d{3})")  # WebVTT hours optional
 
 
 def cues(path: Path):
@@ -34,10 +34,12 @@ def cues(path: Path):
         for i, ln in enumerate(lines):
             m = TC.search(ln)
             if m:
-                g = list(map(int, m.groups()))
+                g = [int(x or 0) for x in m.groups()]
                 out.append((((g[0] * 60 + g[1]) * 60 + g[2]) * 1000 + g[3], ((g[4] * 60 + g[5]) * 60 + g[6]) * 1000 + g[7],
                             [re.sub(r"<[^>]+>", "", x).strip() for x in lines[i + 1:] if x.strip()]))
                 break
+    if not out:
+        raise SystemExit(f"{path}: no cues found (not SRT or WebVTT?)")
     return out
 
 

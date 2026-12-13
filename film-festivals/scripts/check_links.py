@@ -25,6 +25,7 @@ import argparse
 import datetime as dt
 import json
 import sys
+sys.dont_write_bytecode = True   # leave no __pycache__ in the skills
 import urllib.request
 from pathlib import Path
 

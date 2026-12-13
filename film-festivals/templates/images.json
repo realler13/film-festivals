@@ -1,7 +1,7 @@
 {
  "_about": "Stills, posters, banners and frames for make_images.py, at each festival's own spec. Sources are exact frames of the master (zero-based) or the filmmaker's photos from photo_folder only (a folder they name; never a photo library or a cloud account). Enlargement is recorded as enlarged_by. Paths are relative to this file.",
  "slug": "<slug>",
- "master": "../../master/out/<slug>-master-vNN.mov",
+ "master": "../../master/out/<slug>-4k-master-vNN.mov",
  "fps": 30,
  "photo_folder": "<a folder the filmmaker names, or leave out>",
  "sources": {

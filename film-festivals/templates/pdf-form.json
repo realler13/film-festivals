@@ -1,6 +1,6 @@
 {
  "_about": "A festival's PDF entry form, for fill_pdf_form.py. Find the field names with: fill_pdf_form.py --list <blank.pdf>. Fill only the film's fields; every personal field (name, address, city, state, zip, email, phone, birth date, signature, date) stays empty and the script refuses to fill one. The filmmaker reads the form, fills their own details and signs it themselves.",
- "source": "../media/<the festival's blank form>.pdf",
+ "source": "media/<the festival's blank form>.pdf",
  "pages": [2],
  "fill": {
   "Title": "<Title>",
@@ -9,6 +9,6 @@
   "Films director": "<name as credited>"
  },
  "choices": {"Category": "/<export value of the category box, as --list shows it>"},
- "never": ["Name", "Address", "City", "State", "Zip", "Email", "Phone", "Signature", "Date"],
+ "never": ["Name", "Address", "City", "State", "Zip", "Email", "Phone", "Signature", "Date", "Member number"],
  "font": "/Helv 11 Tf 0 g"
 }

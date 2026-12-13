@@ -121,11 +121,16 @@ class Film:
         fj = self.J("festivals")
         byid = {f["id"]: f for f in fj["festivals"]}
         plan = self.J("plan")["festivals"]
+        if len(byid) != len(fj["festivals"]) or len({e["id"] for e in plan}) != len(plan):
+            die("a festival id occurs twice in the catalog or plan")
         for e in plan:
             if e["when"] not in self.stages:
                 die(f"{e['id']}: when '{e['when']}' is not a stage in film.json")
             if e["id"] not in byid:
                 die(f"{e['id']}: in the plan but not in festivals.json")
+            if self.stages[e["when"]]["status"] == "submitted":
+                if not confirmed(e.get("submission") or byid[e["id"]].get("submitted")):
+                    die(f"{e['id']}: submission needs confirmation from the filmmaker or platform")
         entries = sorted(plan, key=lambda e: (self.stages[e["when"]]["order"], byid[e["id"]]["deadline"]))
         return fj, byid, entries
 
@@ -230,15 +235,49 @@ def place_link(src: Path, dst: Path, mode: str = "hard"):
         os.link(src, dst)
 
 
+def confirmed(sub):
+    """Require a record of the completed entry. A progress note is separate."""
+    if not isinstance(sub, dict):
+        return False
+    for field in ("confirmation", "tracking", "order", "receipt"):
+        value = sub.get(field)
+        if not value or isinstance(value, bool):
+            continue
+        text = str(value).strip()
+        if text and not re.search(r"^(?:no|none)\b(?!\.?\s*\d)|\bno\s+(?:confirmation|receipt|order|tracking|reference|record|reply|email)\b|\b(?:not|pending|unknown|intent|entering|started|unconfirmed|awaiting|to confirm|tbd|n/a|cart|in progress|should be|will submit|will enter|planning)\b|^<", text, re.I):
+            return True
+    return False
+
+
+def payment(fee):
+    """Return the recorded (amount, currency). Never infer a payment from a price list."""
+    if isinstance(fee, dict):
+        amount, cur = fee.get("amount"), fee.get("cur")
+        if type(amount) in (float, int) and 0 <= amount < float("inf"):
+            if isinstance(cur, str) and re.fullmatch("[A-Z]{3}", cur):
+                return amount, cur
+            if amount == 0:
+                return 0, ""
+    text = str(fee).strip()
+    if re.fullmatch(r"(?:free|0(?:\.0+)?)(?:\s+[A-Z]{3})?", text, re.I):
+        return 0, ""
+    m = re.fullmatch(r"([A-Z]{3})\s*(\d+(?:\.\d+)?)", text)
+    if m:
+        return float(m[2]), m[1]
+    return None, ""
+
+
 def fee_today(fee: dict, day: str):
-    """(amount, currency, note) of the dated fee step that applies on day (YYYY-MM-DD), as the page computes it."""
-    if not fee or fee.get("free"):
+    """(amount, currency, note) for a dated quote, never a submission receipt."""
+    if fee and fee.get("free") is True:
         return 0, "", "free"
-    steps = fee.get("steps") or []
-    if not steps:
-        return None, "", "unknown"
-    i = next((n for n, s in enumerate(steps) if not s.get("until") or s["until"] >= day), len(steps) - 1)
-    s = steps[i]
-    if s.get("from") and s["from"] > day:
-        return s.get("amount"), s.get("cur", ""), f"not open until {s['from']}"
-    return s.get("amount"), s.get("cur", ""), "approx" if fee.get("approx") else ""
+    for step in (fee or {}).get("steps") or []:
+        if step.get("until") and step["until"] < day:
+            continue
+        amount, cur = payment(step)
+        if amount is None:
+            break
+        if step.get("from") and step["from"] > day:
+            return amount, cur, f"not open until {step['from']}"
+        return amount, cur, "approx" if fee.get("approx") else ""
+    return None, "", "unknown"

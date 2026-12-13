@@ -1,7 +1,7 @@
 {
  "_about": "The film's festival settings: everything that would otherwise be a constant in a builder. Lives in 13-final/launch/festivals/ beside the other data files. Paths are relative: 'root' to this folder, file paths to the root, upload names to the upload folder. Replace every <...> placeholder; write 'not recorded' where a fact is not known, never a guess. No personal details here: an email, phone, address, birth date or nationality is an 'own' answer, filled by the filmmaker on the form and never stored.",
  "root": "../../..",
- "person": "<first name as the filmmaker wants to be called on the page, or: the filmmaker>",
+ "person": "the filmmaker",
  "film": {
   "title": "<Title>", "slug": "<slug>", "runtime": "<m:ss>", "seconds": 0, "frames": 0, "fps": 30,
   "form": "<music video | short film | documentary short>",
@@ -37,7 +37,7 @@
   {"path": "13-final/master/out/<slug>.en.srt", "lang": "en", "label": "English captions (sidecar)", "upload_as": "captions/<slug>.en.srt"}
  ],
  "token_aliases": {"stills": ["still-1"]},
- "packages": {"dir": "packages", "token_paths": {"thumbs": "13-final/pages/thumbnails.html"}},
+ "packages": {"dir": "packages", "token_paths": {}},
  "publish_generated": {"path": "../publish.generated.json"},
  "upload": {
   "dir": "festivals",

@@ -20,14 +20,16 @@ Needs chromium (or chromium-browser, google-chrome) for the PDF; pdfinfo to coun
 from __future__ import annotations
 
 import argparse
+import datetime as dt
 import html
 import re
 import shutil
 import subprocess
 import sys
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
-TC = re.compile(r"(\d{1,2}):(\d{2}):(\d{2})[,.](\d{3})\s*-->\s*(\d{1,2}):(\d{2}):(\d{2})[,.](\d{3})")
+TC = re.compile(r"(?:(\d{1,2}):)?(\d{2}):(\d{2})[,.](\d{3})\s*-->\s*(?:(\d{1,2}):)?(\d{2}):(\d{2})[,.](\d{3})")  # WebVTT hours optional
 
 
 def cues(path: Path):
@@ -38,12 +40,14 @@ def cues(path: Path):
         for i, ln in enumerate(lines):
             m = TC.search(ln)
             if m:
-                g = list(map(int, m.groups()))
+                g = [int(x or 0) for x in m.groups()]
                 s = ((g[0] * 60 + g[1]) * 60 + g[2]) * 1000 + g[3]
                 e = ((g[4] * 60 + g[5]) * 60 + g[6]) * 1000 + g[7]
                 text = " ".join(re.sub(r"<[^>]+>", "", x).strip() for x in lines[i + 1:] if x.strip())
                 out.append((s, e, text))
                 break
+    if not out:
+        raise SystemExit(f"{path}: no cues found (not SRT or WebVTT?)")
     return out
 
 
@@ -85,25 +89,28 @@ def main():
         cells = [str(i + 1), tc(s), tc(e), html.escape(t)] + ([html.escape(B[i][2])] if B else [])
         rows.append("<tr>" + "".join(f"<td>{c}</td>" for c in cells) + "</tr>")
     heads = ["#", "In", "Out", html.escape(a.lang_a)] + ([html.escape(a.lang_b)] if B else [])
-    page = f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>{html.escape(a.title)}: dialogue list</title><style>
+    built = f"{dt.datetime.now(ZoneInfo('America/Los_Angeles')):%Y-%m-%d %H:%M} PT"   # in the metadata and printed
+    page = f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="built" content="{built}"><meta name="audience" content="print"><title>{html.escape(a.title)}: dialogue list</title><style>
 @page{{size:A4;margin:16mm 15mm}}body{{font:10.5pt/1.4 "Helvetica Neue",Arial,"Noto Sans",sans-serif;color:#111}}
 h1{{font-size:18pt;margin:0 0 3mm}}p{{margin:0 0 6mm;color:#333}}table{{border-collapse:collapse;width:100%}}
 th{{text-align:left;font-size:9pt;color:#555;border-bottom:1px solid #999;padding:1.5mm 3mm 1.5mm 0}}
 td{{padding:1.2mm 3mm 1.2mm 0;vertical-align:top;border-bottom:1px solid #e3e3e3}}td:nth-child(-n+3){{white-space:nowrap;font-variant-numeric:tabular-nums}}
 tr{{break-inside:avoid}}thead{{display:table-header-group}}{'th:nth-child(n+4){{width:37%}}' if B else ''}</style></head><body>
 <h1>{html.escape(a.title)}: dialogue list</h1>
+<p class="built">built {built}</p>
 <p>{html.escape(a.intro)}{' ' if a.intro else ''}Timecodes are from the start of the film (hh:mm:ss.mmm). {len(rows)} cues.</p>
 <table><thead><tr>{''.join(f'<th>{h}</th>' for h in heads)}</tr></thead><tbody>
 {chr(10).join(rows)}
 </tbody></table></body></html>"""
     hp = a.out.with_suffix(".html")
+    if a.out.exists():   # before writing anything: the HTML beside a finished PDF is its pair
+        sys.exit(f"{a.out} exists: give the new list a new name (files are never overwritten)")
     hp.parent.mkdir(parents=True, exist_ok=True)
-    hp.write_text(page, encoding="utf-8")
+    hp.with_name(hp.name + ".part").write_text(page, encoding="utf-8")
+    hp.with_name(hp.name + ".part").replace(hp)
     if a.html_only:
         print(f"wrote {hp}: {len(rows)} cues"); return
-    if a.out.exists():
-        sys.exit(f"{a.out} exists: give the new list a new name (files are never overwritten)")
-    tmp = a.out.with_name(a.out.stem + ".part.pdf")
+    tmp = a.out.with_name(a.out.name + ".part")   # ends in .part, so freeze.sh skips it
     subprocess.run([chromium(), "--headless=new", "--no-sandbox", "--disable-gpu", "--no-pdf-header-footer",
                     f"--print-to-pdf={tmp}", hp.resolve().as_uri()], capture_output=True, check=True)
     tmp.replace(a.out)

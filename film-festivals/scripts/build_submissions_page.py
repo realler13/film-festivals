@@ -30,8 +30,19 @@ import re
 import sys
 from pathlib import Path
 
+sys.dont_write_bytecode = True   # leave no __pycache__ in the skills
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from festlib import Film, die, write_text  # noqa: E402
+from festlib import Film, die, payment, write_text
+
+# Use the same page components in the repository or a standalone installation.
+_kit = Path(__file__).resolve().parents[2] / "film-books" / "scripts"
+if (_kit / "pagekit.py").is_file():
+    sys.path.insert(0, str(_kit))
+try:
+    import pagekit as kit
+except ImportError as exc:
+    raise SystemExit("Set PYTHONPATH to the film-books scripts directory or installed pagekit folder.") from exc
+
 
 PLATFORM_NAME = {"festhome": "Festhome", "filmfreeway": "FilmFreeway", "eventival": "Eventival", "filmchief": "FilmChief",
                  "own form": "the festival's own form"}
@@ -55,7 +66,7 @@ def js(s: str, q: str = "'") -> str:
     return s.replace(q, "\\" + q)
 
 
-def build(film: Film, D: Path, PA: Path | None = None):
+def build(film: Film, D: Path, PA: Path | None = None, check: bool = False):
     """Write the page into D/<upload.dir>/index.html; paths shown are under PA (default D)."""
     PA = PA or D
     cfg = {**PAGE_DEFAULTS, **film.cfg.get("page", {})}
@@ -63,7 +74,8 @@ def build(film: Film, D: Path, PA: Path | None = None):
     F3, PF3 = D / up_dir, PA / up_dir
     fj = film.J("festivals")
     sj = film.J("plan")
-    plan = {e["id"]: e for e in sj["festivals"]}
+    _, _, ordered = film.ordered()
+    plan = {e["id"]: e for e in ordered}
     skipped_plan = {e["id"]: e for _, e in film.skip_lists()}
     fees = film.J("fees")
     bank = film.J("answers")["answers"]
@@ -139,18 +151,18 @@ def build(film: Film, D: Path, PA: Path | None = None):
     fests = []
     for f in fj["festivals"]:
         fid = f["id"]; e = plan.get(fid) or skipped_plan.get(fid) or {}
-        fee = fees["festivals"].get(fid, {"unknown": "not recorded"})
+        fee = fees["festivals"].get(fid) or {"unknown": "not recorded"}
         if fid in plan:
             st = status_of[e["when"]]
         else:
             rec = f.get("recommendation", "")
-            st = "watch" if f.get("watch") else "closed" if rec.startswith("closed") else "ineligible" if rec.startswith("not eligible") else "skipped"
+            st = "watch" if f.get("watch") or rec.startswith("watch") else "closed" if rec.startswith("closed") else "ineligible" if rec.startswith("not eligible") else "skipped"
         sk = skips.get(fid)
-        if sk and st in ("todo", "wait", "later", "blocked"):
+        if sk and st not in ("submitted", "closed", "ineligible"):
             st = "skipped"
         sub = e.get("submission") or f.get("submitted") or None
         pf = ff.get(fid); pf = (pf[0] if isinstance(pf, list) else pf) or {}
-        platform = e.get("platform") or PLATFORM_NAME.get(pf.get("uses_platform_form", ""), pf.get("uses_platform_form", "")) or "not recorded"
+        platform = e.get("platform") or PLATFORM_NAME.get(pf.get("uses_platform_form", ""), pf.get("uses_platform_form", "")) or f.get("platform") or "not recorded"
         mats = []
         for k in e.get("files", []):
             if not film.files[k].get("path"):
@@ -184,17 +196,26 @@ def build(film: Film, D: Path, PA: Path | None = None):
             "prog": e.get("progress", ""),
             "short": (lambda s: s if len(s) <= 40 else s[:40].rsplit(" ", 1)[0])(re.split(r"[,(:]", f["name"])[0].strip()),
         }
-        if sub:
-            rec["sub"] = {k: sub.get(k) for k in ("date", "via", "category", "fee", "confirmation") if sub.get(k)}
+        if st == "submitted":
+            amount, cur = payment(sub.get("fee"))
+            if sub.get("paid") and amount == 0:
+                amount = None
+            rec["sub"] = dict(date=sub.get("date"), via=sub.get("via") or sub.get("platform"),
+                              category=sub.get("category"), amount=amount, cur=cur,
+                              checked=sub.get("receipt_checked") is True, confirmation=sub.get("confirmation") or "")
         if e.get("skipped"):
             rec["skip"] = e["skipped"]
         if sk and st == "skipped":
             rec["skip"] = {"by": sk.get("by", person), "date": sk.get("date", "")}
+        if sk:
+            rec["why"] = sk.get("note") or sk.get("words") or rec["why"]
+        if st == "skipped" and not rec["why"]:
+            rec["why"] = rec["rec"]
         fests.append(rec)
 
     # ---- the Kit: shared links, files and texts, from film.json page.kit, listed from what is on disk
     def listable(name):
-        return not any(w in name for w in never)
+        return not any(w.casefold() in name.casefold() for w in never)
 
     def files_in(rel, pat="*"):
         d = F3 / rel
@@ -206,7 +227,10 @@ def build(film: Film, D: Path, PA: Path | None = None):
 
     def kit_items(spec):
         if "answer_first_word" in spec:
-            return [{"l": spec["l"], "k": "t", "v": tid(bank[spec["answer_first_word"]]["value"].split(" ")[0])}]
+            source = bank[spec["answer_first_word"]]
+            if source.get("own"):
+                die("an own answer cannot supply a Kit link")
+            return [{"l": spec["l"], "k": "t", "v": tid(source["value"].split(" ")[0])}]
         if "text" in spec:
             return [{"l": spec["l"], "k": "t", "v": tid(film.fmt(spec["text"]))}]
         if "file" in spec:
@@ -218,11 +242,15 @@ def build(film: Film, D: Path, PA: Path | None = None):
         if "upload_root_file" in spec:
             return [{"l": spec["l"], "p": str(PA / spec["upload_root_file"])}]
         if "answers" in spec:
-            return [{"l": lab, "k": "t", "v": answer(k, "", "")[1]} for k, lab in spec["answers"]]
+            result = []
+            for k, lab in spec["answers"]:
+                kind, value, call = answer(k, "", "")
+                result.append({"l": lab, "k": kind, "v": value, "c": call})
+            return result
         die(f"page.kit: an item of unknown kind: {spec}")
 
-    kit = [{"t": s["t"], "items": [it for spec in s["items"] for it in kit_items(spec)]} for s in cfg["kit"]]
-    kit = [s for s in kit if s["items"]]
+    materials = [{"t": s["t"], "items": [it for spec in s["items"] for it in kit_items(spec)]} for s in cfg["kit"]]
+    materials = [s for s in materials if s["items"]]
 
     shared = {s["key"]: None for s in cfg["shared"]}
     # the form-based ones first, then the profiles: the order texts are numbered in (kept as the page was first built)
@@ -246,8 +274,8 @@ def build(film: Film, D: Path, PA: Path | None = None):
         else:
             shared[s["key"]] = {"t": s["t"], "url": s.get("url", ""), "items": form_rows(s.get("form", s["key"]))}
 
-    data = {"fests": fests, "T": T, "kit": kit, "shared": shared, "rates": fees["rates"], "hold": sj.get("hold_from", {}),
-            "built": dt.date.today().isoformat()}
+    data = {"fests": fests, "T": T, "kit": materials, "shared": shared, "rates": fees.get("rates", {}), "hold": sj.get("hold_from", {}),
+            "paidHold": film.cfg.get("paid_hold_until") or "", "built": kit.stamp()}
     vals = {"person": person, **{k: film.fmt(v, slug=film.film.get("slug", "film")) if isinstance(v, str) else v for k, v in cfg.items()}}
     page = TEMPLATE
     quote = {"J": "'", "JD": '"', "JT": "`"}
@@ -258,8 +286,28 @@ def build(film: Film, D: Path, PA: Path | None = None):
         page = page.replace(f"__{kind}:{key}__", html.escape(v, quote=True) if kind == "H" else v if kind == "RAW" else js(v, quote[kind]))
     page = page.replace("__SHARED_KEYS__", "[" + ",".join(f"'{js(s['key'])}'" for s in cfg["shared"]) + "]")
     page = page.replace("__NAV_SHORT__", "".join(f".replace(/{re_js(a)}/,'{js(b)}')" for a, b in cfg["nav_short"]))
-    page = page.replace("__DATA__", json.dumps(data, ensure_ascii=False).replace("</", "<\\/"))
-    write_text(F3 / "index.html", page)
+    bar, picks = None, ""
+    if spec := cfg.get("thumbnail_pick"):
+        items = []
+        for name in spec["files"]:
+            path = F3 / name
+            if (Path(name).is_absolute() or ".." in Path(name).parts or not listable(path.name)
+                    or not path.is_file() or path.suffix.lower() not in {".jpg", ".jpeg", ".png", ".webp"}):
+                die(f"check festival thumbnail path: {name}")
+            items.append(dict(value=name, src=name, caption=html.escape(path.name)))
+        if not items or len({it["value"] for it in items}) != len(items) or spec["default"] not in spec["files"]:
+            die("give distinct thumbnail files with one matching default")
+        picks = kit.pick("festival-thumbnail", "Which festival thumbnail?", items, spec["default"],
+                         also=["Rework"], context=spec.get("why", ""))
+        bar = kit.decision_bar(project=vals["store"], page="festivals", checkpoint="upload", built=data["built"])
+    header = kit.header("Festival entries", vals["title"])
+    page = page.replace("__HEADER__", header).replace("__PICKS__", picks)
+    content, script = page.split("__FESTIVAL_SCRIPT__", 1)
+    content = content.replace("__DATA__", json.dumps(data, ensure_ascii=False).replace("</", "<\\/"))
+    page = kit.page(vals["title"], content, store=vals["store"] + ":festivals",
+                    generated_by=vals["generator"], decisions=bar, styles=CSS, script=script)
+    if not check:
+        write_text(F3 / "index.html", page)
     return len(fests), len(page)
 
 
@@ -274,26 +322,23 @@ def main():
     ap.add_argument("--dest", type=Path, required=True, help="the upload folder (the page goes in its festival subfolder)")
     ap.add_argument("--root", type=Path, help="the project root, if not film.json's 'root'")
     ap.add_argument("--paths-as", type=Path, help="show paths under this folder instead of --dest (a test build)")
+    ap.add_argument("--check", action="store_true", help="run every data, thumbnail and kit check, write nothing")
     a = ap.parse_args()
     film = Film(a.film, a.root)
-    n, size = build(film, a.dest, a.paths_as)
+    n, size = build(film, a.dest, a.paths_as, check=a.check)
+    if a.check:
+        print(f"ok: {n} festivals, nothing written"); return
     print(f"built {a.dest / film.cfg.get('upload', {}).get('dir', 'festivals') / 'index.html'}: {n} festivals, {size:,} bytes")
 
 
-TEMPLATE = r"""<!DOCTYPE html>
-<!-- generated by __H:generator__; do not edit by hand -->
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>__H:title__</title>
-<style>
-:root{color-scheme:light dark;--bg:#f7f6f3;--fg:#1d1d1f;--mut:#66666c;--card:#fff;--line:#e2e0da;--free:#17692f;--freebg:#dcf1e2;--paid:#fff;--paidbg:#8f4f00;--unk:#55555d;--unkbg:#e9e9ee;--risk:#9b3b36;--red:#b3261e;--acc:#2f52cc;--sub:#1f5f9e;--subbg:#e1ecf8;--shadow:0 8px 40px rgba(0,0,0,.18);accent-color:var(--acc)}
-@media (prefers-color-scheme:dark){:root{--bg:#141416;--fg:#ececef;--mut:#a3a3ab;--card:#1e1e22;--line:#303036;--free:#8be0a5;--freebg:#173322;--paid:#fff;--paidbg:#a35c00;--unk:#c6c6ce;--unkbg:#2b2b31;--risk:#e8a39e;--red:#ff8a80;--acc:#9db0ff;--sub:#a9cdf5;--subbg:#1c2b3d;--shadow:0 8px 40px rgba(0,0,0,.6)}}
-*{box-sizing:border-box}html,body{margin:0}body{font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--fg)}
-a{color:var(--acc)}main{max-width:1080px;margin:0 auto;padding:18px 20px 80px}
+CSS = r"""
+:root{--fg:var(--ink);--mut:var(--mute);--free:var(--ok);--freebg:var(--chip);--paid:var(--bg);--paidbg:var(--warn);--unk:var(--mute);--unkbg:var(--chip);--risk:var(--bad);--red:var(--bad);--acc:var(--accent);--sub:var(--info);--subbg:var(--chip);--shadow:0 8px 40px rgba(0,0,0,.18);accent-color:var(--acc)}
+main{overflow-wrap:anywhere}
 header.top{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}h1{font-size:22px;margin:0}.back{font-size:15px}
 .money{font-size:24px;font-weight:700;margin:12px 0 6px;line-height:1.3}.money small{font-size:15px;font-weight:500;color:var(--mut)}
 .spent{font-size:15px;margin:2px 0 6px;color:var(--mut)}.spent b{color:var(--fg)}.strip{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:15px;margin:0 0 6px}.strip button{border:0;background:none;color:var(--fg);font:inherit;padding:2px 0;cursor:pointer;border-bottom:1px dashed var(--mut)}.strip b{font-variant-numeric:tabular-nums}
 .next{font-size:15px;color:var(--mut);margin:0 0 14px}.next b{color:var(--fg)}.next .up{color:var(--red);font-weight:600}
-.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:14px}.tabs{display:flex;gap:4px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:4px}
+.filters{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:14px}.tabs{display:flex;gap:4px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:4px}
 .tabs button{border:0;background:none;color:var(--fg);font:inherit;font-size:15px;padding:7px 14px;border-radius:9px;cursor:pointer}.tabs button[aria-selected=true]{background:var(--fg);color:var(--bg)}
 .tog{display:flex;align-items:center;gap:6px;font-size:15px;cursor:pointer;user-select:none}.tog input{width:18px;height:18px}
 #q{flex:1;min-width:150px;font:inherit;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--fg)}
@@ -328,25 +373,26 @@ ol.steps{padding-left:22px;margin:6px 0}ol.steps li{margin:6px 0;overflow-wrap:a
 .req{color:var(--red);font-size:12px;font-weight:600;margin-left:6px}.call{color:#6f45c9;font-size:12px;font-weight:600;margin-left:6px}@media (prefers-color-scheme:dark){.call{color:#c3a6ff}}
 .av{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:6px;font-size:15px;max-height:9.5em;overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
 .an{font-size:13px;color:var(--mut);margin-top:4px}.own{font-size:13px;font-weight:600;padding:2px 8px;border-radius:99px;background:var(--unkbg);color:var(--unk)}
-.cp{flex:none;font:inherit;font-size:13px;padding:4px 10px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer}.cp.ok{border-color:var(--free);color:var(--free)}
+.fcopy{flex:none;font:inherit;font-size:13px;padding:4px 10px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer}.fcopy.ok{border-color:var(--free);color:var(--free)}
 .facts{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:14px}.facts dt{color:var(--mut)}.facts dd{margin:0;overflow-wrap:anywhere}
 .kitnav{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 6px}.kitnav a{font-size:14px;padding:6px 12px;border-radius:99px;border:1px solid var(--line);text-decoration:none;color:var(--fg);background:var(--card)}
 details.more summary{cursor:pointer;color:var(--mut);font-size:14px;margin-top:14px}
-@media (hover:none) and (pointer:coarse){.cp[data-path],.hint-ctrl{display:none!important}}
+@media (hover:none) and (pointer:coarse){.fcopy[data-path],.hint-ctrl{display:none!important}}
 @media (max-width:700px){main{padding:10px 12px 60px}header.top{flex-wrap:nowrap;align-items:center}h1{font-size:17px}.back{font-size:13px;white-space:nowrap}
  .money{font-size:18px;margin:6px 0 2px;line-height:1.25}.money small{display:block;font-size:13px}.strip{font-size:13.5px;gap:2px 12px;margin-bottom:8px}.strip>span{display:none}.wide{display:none}.next{display:none}
  .nm{font-size:16px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.risk,.urg,.prog{display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden;font-size:13px}.ct{font-size:13px}
  .rt{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:2px}.chip{margin-top:0}.dd{font-size:14px}li.grp{margin:8px 0 0}.tog{font-size:14px}
  .row{grid-template-columns:118px 1fr;gap:12px;padding:12px}.price{font-size:21px;padding:7px 4px}.price.long{font-size:17px}.price small{font-size:11.5px}.p-unk{font-size:17px}
  .rt{grid-column:2;text-align:left;white-space:normal}.dd small{display:inline;margin-left:6px}
- .panel{width:100vw}.tabs{width:100%}.tabs button{flex:1;padding:7px 4px;min-height:44px}.cp,.btn,.kitbtn{min-height:44px}.bar{gap:8px;margin-bottom:10px}#q{min-height:44px}}
-</style></head><body>
-<main>
-<header class=top><h1>__H:title__</h1>__RAW:back_html__</header>
+ .panel{width:100vw}.tabs{width:100%}.tabs button{flex:1;padding:7px 4px;min-height:44px}.fcopy,.btn,.kitbtn{min-height:44px}.filters{gap:8px;margin-bottom:10px}#q{min-height:44px}}
+"""
+TEMPLATE = r"""
+<header class=top><div>__HEADER__</div>__RAW:back_html__</header>
+<div id=hold-note></div>
 <div class=money id=money></div>
 <div class=spent id=spent></div><div class=strip id=strip></div>
 <div class=next id=next></div>
-<div class=bar>
+<div class=filters>
  <div class=tabs role=tablist id=tabs><button data-t=todo>To do</button><button data-t=submitted>Submitted</button><button data-t=skipped>Skipped</button><button data-t=all>All</button></div>
  <label class=tog><input type=checkbox id=free> Free only</label>
  <label class=tog><input type=checkbox id=hidewait> __H:hide_wait_label__</label>
@@ -355,11 +401,11 @@ details.more summary{cursor:pointer;color:var(--mut);font-size:14px;margin-top:1
 </div>
 <ul class=rows id=rows></ul>
 <p class="small mut" id=foot></p>
-</main>
+__PICKS__
 <div id=scrim></div>
 <aside class=panel id=panel aria-modal=true role=dialog><div class=ph id=ph></div><div class=pb id=pb></div></aside>
 <script id=data type="application/json">__DATA__</script>
-<script>
+__FESTIVAL_SCRIPT__
 const D=JSON.parse(document.getElementById('data').textContent), T=D.T, R=D.rates;
 const $=s=>document.querySelector(s), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const today=(()=>{const d=new Date();d.setHours(0,0,0,0);return d})();
@@ -369,26 +415,49 @@ const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','De
 const fmtD=(s,full)=>{const d=pd(s);if(d) return d.getDate()+' '+MON[d.getMonth()]+(full||d.getFullYear()!==today.getFullYear()?' '+d.getFullYear():'');
   const m=/^(\d{4})-(\d{2})\s*(.*)$/.exec(s||'');return m?MON[+m[2]-1]+' '+m[1]+(m[3]?' '+m[3]:''):(s||'')};
 const dayAfter=s=>{const d=pd(s);d.setDate(d.getDate()+1);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
-const money=(a,c)=>c+' '+(Math.round(a*100)%100?a.toFixed(2):a);
-const usdOf=(a,c)=>a*(R[c]||NaN);
-function price(f){ // the step that applies today, and the next change
-  const p=f.fee; if(p.free) return {k:'free',big:'FREE',sub:'',usd:0};
-  if(!p.steps) return {k:'unk',big:'Fee ?',sub:'not known',usd:null};
-  let i=p.steps.findIndex(s=>!s.until||pd(s.until)>=today); if(i<0) i=p.steps.length-1;
-  const s=p.steps[i], nx=p.steps[i+1];
-  const conv=s.amount&&s.cur!=='USD'?'≈ USD '+Math.round(usdOf(s.amount,s.cur)):'';
-  if(s.from&&pd(s.from)>today) return {k:'notopen',big:money(s.amount,s.cur),sub:['not open yet · from '+fmtD(s.from),conv].filter(Boolean).join(' · '),usd:null};
+const money=(a,c)=>c+' '+(Number.isInteger(a)?a:a.toFixed(2));
+const usdOf=(a,c)=>c==='USD'?a:(Number.isFinite(R[c])&&R[c]>0?a*R[c]:null);
+const unknown=sub=>({k:'unk',big:'Fee ?',sub,usd:null});
+const valid=s=>s&&Number.isFinite(s.amount)&&s.amount>=0&&(s.amount===0||(typeof s.cur==="string"&&/^[A-Z]{3}$/.test(s.cur)));
+function price(f){
+  const p=f.fee;
+  if(p.free===true) return {k:'free',big:'FREE',sub:'',usd:0};
+  const steps=p.steps||[], i=steps.findIndex(s=>!s.until||pd(s.until)>=today);
+  const s=steps[i], nx=steps[i+1];
+  if(!valid(s)) return unknown(p.unknown||'no current quote');
+  const usd=usdOf(s.amount,s.cur);
+  const conv=s.amount&&s.cur!=='USD'&&usd!==null?'≈ USD '+Math.round(usd):'';
+  if(s.from&&pd(s.from)>today) return {k:'notopen',big:s.amount?money(s.amount,s.cur):'Not open',sub:['from '+fmtD(s.from),conv].filter(Boolean).join(' · '),usd:null};
   const parts=[]; let rise=null;
-  if(nx&&s.until){parts.push('→ '+(nx.amount?money(nx.amount,nx.cur):'free')+' on '+fmtD(dayAfter(s.until))); if(nx.amount>s.amount) rise={on:dayAfter(s.until),to:money(nx.amount,nx.cur)};}
-  if(conv) parts.push(conv); if(p.approx&&s.amount) parts.push('approx.');
-  return {k:s.amount?'paid':'free',big:s.amount?money(s.amount,s.cur):'FREE',sub:parts.join(' · '),usd:s.amount?usdOf(s.amount,s.cur):0,rise};
+  if(valid(nx)&&s.until){
+    const on=nx.from||dayAfter(s.until);
+    parts.push('→ '+(nx.amount?money(nx.amount,nx.cur):'free')+' on '+fmtD(on));
+    if(nx.amount>s.amount&&(!s.amount||nx.cur===s.cur)) rise={on,to:money(nx.amount,nx.cur)};
+  }
+  if(conv) parts.push(conv);
+  if(p.approx) parts.push('estimate');
+  return {k:s.amount?'paid':'free',big:s.amount?money(s.amount,s.cur):'FREE',sub:parts.join(' · '),usd,rise,amount:s.amount,cur:s.cur};
 }
-const ST={held:'__J:held_label__',watch:'Watch list',submitted:'Submitted',todo:'Submit now',wait:'__J:wait_label__',later:'Call not open yet',blocked:'Blocked',skipped:'Skipped',closed:'Closed',ineligible:'Not eligible'};
+const ST={held:'__J:held_label__',watch:'Watch list',submitted:'Submitted',todo:'To do',wait:'__J:wait_label__',later:'Call not open yet',blocked:'Blocked',skipped:'Skipped',closed:'Closed',ineligible:'Not eligible'};
 const OPEN=new Set(['todo','wait','later','blocked']), SKIP=new Set(['skipped','closed','ineligible']);
-const paidAs=f=>{const s=f.sub&&f.sub.fee||''; if(f.st!=='submitted') return price(f);
-  if(/^(free|0\b)/i.test(s)) return {k:'free',big:'FREE',sub:/^0/.test(s)?'entered for '+s:'',usd:0};
-  const m=/([A-Z]{3})\s*([\d.]+)/.exec(s); if(m&&+m[2]===0) return {k:'free',big:'FREE',sub:'entered for '+m[1]+' 0',usd:0}; if(m) return {k:'paid',big:m[1]+' '+m[2],sub:'paid'+(/confirm/.test(s)?' · amount to confirm':''),usd:usdOf(+m[2],m[1])};
-  return price(f)};
+function paidAs(f){
+  if(f.st!=='submitted') return price(f);
+  const s=f.sub;
+  if(!valid(s)) return unknown('payment unconfirmed');
+  if(!s.amount) return {k:'free',big:'FREE',sub:'recorded at entry',usd:0};
+  return {k:'paid',big:money(s.amount,s.cur),sub:s.checked?'receipt checked':'check receipt',
+          amount:s.amount,cur:s.cur,usd:usdOf(s.amount,s.cur)};
+}
+function total(rows){
+  const sums={};
+  for(const {P} of rows) sums[P.cur]=(sums[P.cur]||0)+Math.round(P.amount*100);
+  const parts=Object.keys(sums).sort().map(c=>money(sums[c]/100,c));
+  if(rows.some(f=>f.P.cur!=='USD')&&rows.every(f=>f.P.usd!==null))
+    parts.push('(≈ USD '+Math.round(rows.reduce((a,f)=>a+f.P.usd,0))+')');
+  return parts.join(' ')||'none recorded';
+}
+const frozen=!!D.paidHold&&today<pd(D.paidHold);   // film.json paid_hold_until, the studio's own spending hold
+$('#hold-note').textContent=frozen?`Paid entries are on hold until ${D.paidHold}. Check each fee in the form.`:'';
 const F=D.fests.map(f=>Object.assign(f,{P:paidAs(f),N:days(f.dl)}));
 const LSK='__J:store__-skip:', iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 const HOLD=(D.hold||{}).date||''; F.forEach(f=>{const m=/^(\d{4})-(\d{2})(?:-(\d{2}))?/.exec(f.dl||''); if(HOLD&&OPEN.has(f.st)&&m&&`${m[1]}-${m[2]}-${m[3]||'01'}`>=HOLD){f.st0=f.st;f.st='held';}});
@@ -397,13 +466,12 @@ function skipLine(f,undo){return undo?`__JT:relay__: __JT:person__ takes back th
 const subCat=f=>f.sub&&f.sub.category&&!/not recorded/.test(f.sub.category)?f.sub.category:'';
 function stats(){
   const open=F.filter(f=>OPEN.has(f.st)), paid=open.filter(f=>f.P.k==='paid'), unk=open.filter(f=>f.P.k==='unk'), notyet=open.filter(f=>f.P.k==='notopen');
-  const usd=paid.reduce((a,f)=>a+f.P.usd,0);
-  $('#money').innerHTML=`USD ${Math.round(usd)} to enter all ${paid.length} paid <small>at today's prices (≈ EUR ${Math.round(usd/R.EUR)}) · ${unk.length} fee unknown${notyet.length?` · ${notyet.length} not open yet`:''}${F.some(f=>f.st==='held')?` · ${F.filter(f=>f.st==='held').length} held for the next film`:''}</small>`;
-  const sp={}; let spu=0; F.filter(f=>f.st==='submitted'&&f.P.k==='paid').forEach(f=>{const m=/([A-Z]{3}) ([\d.]+)/.exec(f.P.big); if(m){sp[m[1]]=(sp[m[1]]||0)+ +m[2]; spu+=f.P.usd;}});
-  const spk=Object.keys(sp).sort((a,b)=>a==='USD'?-1:b==='USD'?1:a.localeCompare(b));
-  $('#spent').innerHTML=spk.length?`Spent so far: <b>${spk.map(c=>c+' '+Math.round(sp[c])).join(' + ')}</b>${spk.length>1||spk[0]!=='USD'?` (≈ USD ${Math.round(spu)})`:''}`:'Spent so far: nothing';
+  $('#money').textContent='Current paid quotes: '+total(paid)+' · '+unk.length+' unknown · '+notyet.length+' not open · '+F.filter(f=>f.st==='held').length+' held';
+  const submitted=F.filter(f=>f.st==='submitted');
+  $('#spent').textContent='Recorded entry fees: '+total(submitted.filter(f=>f.P.k==='paid'))+
+    ' · '+submitted.filter(f=>f.P.k==='unk').length+' unknown · '+submitted.filter(f=>f.P.k==='paid'&&!f.sub.checked).length+' receipts unchecked';
   const n=st=>F.filter(f=>st(f)).length;
-  $('#strip').innerHTML=[['submitted','Submitted',n(f=>f.st==='submitted')],['free','Free to enter',n(f=>OPEN.has(f.st)&&f.P.k==='free')],['paid','Paid to enter',paid.length+notyet.length],['skipped','Skipped',n(f=>SKIP.has(f.st))]]
+  $('#strip').innerHTML=[['submitted','Submitted',n(f=>f.st==='submitted')],['free','Free to enter',n(f=>OPEN.has(f.st)&&f.P.k==='free')],['paid','Paid to enter',paid.length],['skipped','Skipped',n(f=>SKIP.has(f.st))]]
     .map(([k,l,c])=>`<button data-go="${k}">${l} <b>${c}</b></button>`).join('<span class=mut>·</span>');
   const nx=open.filter(f=>f.st==='todo'&&f.N!==null&&f.N>=0).sort((a,b)=>a.N-b.N)[0];
   const ri=open.filter(f=>f.P.rise&&days(f.P.rise.on)<(f.N??1e9)).sort((a,b)=>days(a.P.rise.on)-days(b.P.rise.on))[0];
@@ -415,7 +483,7 @@ function writeHash(){const h=new URLSearchParams();if(S.t!=='todo')h.set('tab',S
 const dk=f=>{const d=pd(f.dl)||pd((f.dl||'').slice(0,7)+'-28');return d?+d:9e15};
 function list(){
   let L=F.filter(f=>S.t==='all'||(S.t==='todo'?(OPEN.has(f.st)||f.st==='watch'||f.st==='held'):S.t==='submitted'?f.st==='submitted':SKIP.has(f.st)));
-  if(S.free) L=L.filter(f=>f.P.k==='free'); if(S.paid) L=L.filter(f=>f.P.k==='paid'||f.P.k==='notopen'); if(S.hidewait) L=L.filter(f=>f.st!=='wait');
+  if(S.free) L=L.filter(f=>f.P.k==='free'); if(S.paid) L=L.filter(f=>f.P.k==='paid'); if(S.hidewait) L=L.filter(f=>f.st!=='wait');
   if(S.q){const q=S.q.toLowerCase();L=L.filter(f=>(f.name+' '+f.cat+' '+f.platform).toLowerCase().includes(q));}
   const past=f=>f.N!==null&&f.N<0;
   L.sort((a,b)=>(S.t==='all'||S.t==='skipped'?(past(a)-past(b)):0)||dk(a)-dk(b));
@@ -444,24 +512,24 @@ function ans(a){
   const lab=`<span class=al>${esc(a.l)}</span>${a.r?'<span class=req>required</span>':''}${a.c?'<span class=call>your call</span>':''}`;
   if(a.k==='o') return `<div class=ans><div class=ah><div>${lab}</div><span class=own>OWN · yours, not stored</span></div>${a.n?`<div class=an>${esc(a.n)}</div>`:''}</div>`;
   const val=a.k==='p'?a.v:T[a.v];
-  return `<div class=ans><div class=ah><div>${lab}${a.dl?` · <a href="${esc(a.dl)}" download>download</a>`:''}</div><button class=cp data-copy="${esc(val)}"${a.k==='p'?' data-path':''}>${a.k==='p'?'Copy path':'Copy'}</button></div>${a.k==='p'?`<div class=pathline>${esc(val)}</div>`:`<div class=av>${esc(val)}</div>`}${a.n?`<div class=an>${esc(a.n)}</div>`:''}</div>`;
+  return `<div class=ans><div class=ah><div>${lab}${a.dl?` · <a href="${esc(a.dl)}" download>download</a>`:''}</div><button class=fcopy data-copy="${esc(val)}"${a.k==='p'?' data-path':''}>${a.k==='p'?'Copy path':'Copy'}</button></div>${a.k==='p'?`<div class=pathline>${esc(val)}</div>`:`<div class=av>${esc(val)}</div>`}${a.n?`<div class=an>${esc(a.n)}</div>`:''}</div>`;
 }
 function head(f){$('#ph').innerHTML=`<span class="mini p-${f.P.k}${SKIP.has(f.st)?' p-muted':''}">${esc(f.P.big)}</span><span class=t>${esc(f.short)}</span><button class=x aria-label=Close data-close>×</button>`}
 function openFest(id){
   const f=F.find(x=>x.id===id); if(!f) return;
   const paid=f.P.k!=='free', isOpen=OPEN.has(f.st), skip=SKIP.has(f.st);
   head(f);
-  const facts=`<dl class=facts><dt>How</dt><dd>${esc(f.platform)}</dd><dt>Deadline</dt><dd>${esc(fmtD(f.dl,true))}${f.N!==null?` (${f.N<0?-f.N+' days ago':'in '+f.N+' days'})`:''}${f.dln?`<div class="small mut">${esc(f.dln)}</div>`:''}</dd><dt>Fee</dt><dd>${esc(f.feeText)}</dd>${f.prog&&f.st!=='submitted'?`<dt>Progress</dt><dd><b>${esc(f.prog)}</b></dd>`:''}${f.sub?`<dt>Submitted</dt><dd>${esc([fmtD(f.sub.date,true),f.sub.via,f.sub.category,f.sub.fee].filter(x=>x&&!/not recorded/.test(x)).join(' · '))}</dd>`:''}${f.skip?`<dt>Skipped</dt><dd>by ${esc(f.skip.by||'')} on ${esc(fmtD(f.skip.date,true))}</dd>`:''}${f.risk&&!skip?`<dt>Risk</dt><dd>${esc(f.risk)}</dd>`:''}</dl>`;
+  const facts=`<dl class=facts><dt>How</dt><dd>${esc(f.platform)}</dd><dt>Deadline</dt><dd>${esc(fmtD(f.dl,true))}${f.N!==null?` (${f.N<0?-f.N+' days ago':'in '+f.N+' days'})`:''}${f.dln?`<div class="small mut">${esc(f.dln)}</div>`:''}</dd><dt>Fee</dt><dd>${esc(f.feeText)}</dd>${f.prog&&f.st!=='submitted'?`<dt>Progress</dt><dd><b>${esc(f.prog)}</b></dd>`:''}${f.sub?`<dt>Submitted</dt><dd>${esc([fmtD(f.sub.date,true),f.sub.via,f.sub.category,f.P.big].filter(x=>x&&!/not recorded/.test(x)).join(' · '))}</dd>`:''}${f.skip?`<dt>Skipped</dt><dd>by ${esc(f.skip.by||'')} on ${esc(fmtD(f.skip.date,true))}</dd>`:''}${f.risk&&!skip?`<dt>Risk</dt><dd>${esc(f.risk)}</dd>`:''}</dl>`;
   const acts=f.actions&&f.actions.length?f.actions.map(([l,h],i)=>`<a class="btn${i?'':' pri'}" href="${esc(h)}"${/^mailto:/.test(h)?'':' target=_blank rel=noopener'}>${esc(l)}</a>`).join(''):(f.link?`<a class="btn pri" href="${esc(f.link)}" target=_blank rel=noopener>Open submission page</a>`:'');
   const mats=[...f.mats, ...(f.steps.length?[{l:'Form filled with the answers below'},{l:(f.P.k==='free'?'Submitted (free)':'Fee paid, after __J:person__ said yes with the amount')}]:[])];
-  const mh=mats.map((m,i)=>`<div class=chk><input type=checkbox id="c${i}" data-k="${esc(ck(f.id,i))}"><label for="c${i}">${esc(m.l)}${m.p?`<div class=pathline>${esc(m.p)}</div>`:''}</label>${m.p?`<button class=cp data-path data-copy="${esc(m.p)}">Copy path</button>`:''}</div>`).join('');
+  const mh=mats.map((m,i)=>`<div class=chk><input type=checkbox id="c${i}" data-k="${esc(ck(f.id,i))}"><label for="c${i}">${esc(m.l)}${m.p?`<div class=pathline>${esc(m.p)}</div>`:''}</label>${m.p?`<button class=fcopy data-path data-copy="${esc(m.p)}">Copy path</button>`:''}</div>`).join('');
   const sh=f.uses?D.shared[f.uses]:null;
   const skipBtn=isOpen?`<button class=btn data-skip="${esc(f.id)}">Skip this festival</button>`:(f.skip&&f.skip.local?`<button class=btn data-unskip="${esc(f.id)}">Undo skip</button>`:'');
-  const work=(skip||f.st==='watch')?`<p class=mut style="margin-top:14px">${esc(ST[f.st])}${f.skip?` by ${esc(f.skip.by)} ${esc(fmtD(f.skip.date,true))}`:''}${f.why?`. ${esc(f.why)}`:''} ${f.st==='watch'?'Nothing to do until a call opens.':'Nothing to do.'} ${f.skip&&f.skip.local?'Marked in this browser only: the instruction for the producer was copied; it becomes permanent once recorded in skips.json.':f.skip?'Kept for the record.':''}</p>`:`
+  const work=(skip||f.st==='watch')?`<p class=mut style="margin-top:14px">${esc(ST[f.st])}${f.skip?` by ${esc(f.skip.by)} ${esc(fmtD(f.skip.date,true))}`:''}${f.why?`. ${esc(f.why)}`:''} ${f.st==='watch'?'Nothing to do until a call opens.':'Nothing to do.'} ${f.skip&&f.skip.local?'Marked in this browser only: the skip instruction was copied; it becomes permanent once recorded in __J:skips_file__.':f.skip?'Kept for the record.':''}</p>`:`
    <h3>Steps</h3>${f.steps.length?`<ol class=steps>${f.steps.map(s=>`<li>${esc(s)}</li>`).join('')}</ol>`:'<p class=mut>No steps recorded.</p>'}
    <h3>Checklist</h3>${mh||'<p class=mut>Nothing listed.</p>'}
-   <h3>Form answers (${f.rows.length})</h3>${sh?`<p class="small mut">This festival also reads the shared <b>${esc(sh.t)}</b>: <button class=cp data-kit>Kit</button></p>`:''}${f.rows.map(ans).join('')||'<p class=mut>No form fields recorded.</p>'}`;
-  $('#pb').innerHTML=`<h2>${esc(f.name)}</h2>${badge(f)} ${chip(f)}${paid&&isOpen?`<div class=yes>Needs __JT:person_s__ yes and amount before paying${f.P.k==='paid'?` (${esc(f.P.big)})`:''}.</div>`:''}${urg(f)}
+   <h3>Form answers (${f.rows.length})</h3>${sh?`<p class="small mut">This festival also reads the shared <b>${esc(sh.t)}</b>: <button class=fcopy data-kit>Kit</button></p>`:''}${f.rows.map(ans).join('')||'<p class=mut>No form fields recorded.</p>'}`;
+  $('#pb').innerHTML=`<h2>${esc(f.name)}</h2>${badge(f)} ${chip(f)}${paid&&isOpen?`<div class=yes>${frozen?`Paid entries on hold until ${esc(D.paidHold)}`:"Confirm the amount with __JD:person__ before paying"}${f.P.k==='paid'?` (${esc(f.P.big)})`:''}.</div>`:''}${urg(f)}
    <h3>How to submit</h3>${facts}<p style="margin-top:12px">${skip?'':acts} <button class=btn data-kit>Open the Kit</button> ${skipBtn}</p>${work}
    <details class=more><summary>More: recommendation, prize, nationality, open questions</summary><dl class=facts style="margin-top:8px"><dt>Reading</dt><dd>${esc(f.rec)}</dd>${f.prize?`<dt>Prize</dt><dd>${esc(f.prize)}</dd>`:''}${f.nat?`<dt>Nationality</dt><dd>${esc(f.nat)}</dd>`:''}<dt>Category</dt><dd>${esc(f.cat)}</dd>${f.after.length?`<dt>After</dt><dd>${esc(f.after.join(' '))}</dd>`:''}${f.unconf.length?`<dt>Unconfirmed</dt><dd>${esc(f.unconf.join(' '))}</dd>`:''}</dl></details>`;
   $('#pb').querySelectorAll('input[type=checkbox]').forEach(c=>{c.checked=localStorage.getItem(c.dataset.k)==='1';});
@@ -490,7 +558,7 @@ document.addEventListener('click',async e=>{
     if(undo){localStorage.removeItem(LSK+id);f.st=f.st0||'todo';delete f.skip;}else{localStorage.setItem(LSK+id,iso(today));f.st0=f.st;f.st='skipped';f.skip={by:'__J:person__',date:iso(today),local:1};}
     stats();list();openFest(id);return;}
   const g=t.closest('[data-go]'); if(g){const k=g.dataset.go;Object.assign(S,{t:k==='submitted'||k==='skipped'?k:'todo',free:k==='free',paid:k==='paid',hidewait:false});return list();}
-  const cp=t.closest('.cp[data-copy]'); if(cp){const v=cp.dataset.copy;try{await navigator.clipboard.writeText(v)}catch(_){const ta=document.createElement('textarea');ta.value=v;document.body.append(ta);ta.select();document.execCommand('copy');ta.remove()}const o=cp.textContent;cp.textContent='Copied';cp.classList.add('ok');setTimeout(()=>{cp.textContent=o;cp.classList.remove('ok')},1200);return;}
+  const cp=t.closest('.fcopy[data-copy]'); if(cp){const v=cp.dataset.copy;try{await navigator.clipboard.writeText(v)}catch(_){const ta=document.createElement('textarea');ta.value=v;document.body.append(ta);ta.select();document.execCommand('copy');ta.remove()}const o=cp.textContent;cp.textContent='Copied';cp.classList.add('ok');setTimeout(()=>{cp.textContent=o;cp.classList.remove('ok')},1200);return;}
   const tb=t.closest('#tabs button'); if(tb){S.t=tb.dataset.t;S.paid=false;return list();}
   const r=t.closest('.row'); if(r) return openFest(r.dataset.id);
 });
@@ -505,7 +573,6 @@ document.addEventListener('keydown',e=>{
 function route(){readHash(); list(); if(S.open==='kit') openKit(); else if(S.open) openFest(S.open); else if($('#panel').classList.contains('on')){$('#panel').classList.remove('on');$('#scrim').classList.remove('on')}}
 window.addEventListener('hashchange',route);
 stats(); route();
-</script></body></html>
 """
 
 

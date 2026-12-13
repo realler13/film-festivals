@@ -16,8 +16,8 @@ film.json data.requirements, keyed by festival id), compared with what the film 
 Each requirement carries "source" (the festival's own page) and "read_on"; one without a source is a warning.
 
 Data checks (every run): an absolute path anywhere in the data (paths are relative: the data must move between
-machines); a status "submitted" without a confirmation reference (an order or tracking number, a receipt: status
-comes from a confirmation, never from intent); a paid entry whose receipt is not checked; a planned festival whose
+machines), a status "submitted" without filmmaker or platform confirmation, a missing reference number,
+a paid entry whose receipt is not checked, a planned festival whose
 deadline has passed and is not submitted; a festival without sources; a fee with no price steps and no "unknown".
 
   python3 check_entry.py 13-final/launch/festivals/film.json                  # every planned festival
@@ -32,10 +32,11 @@ import datetime as dt
 import json
 import re
 import sys
+sys.dont_write_bytecode = True   # leave no __pycache__ in the skills
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from festlib import ABS_PATH, Film, strings  # noqa: E402
+from festlib import ABS_PATH, Film, strings, confirmed, fee_today, payment  # noqa: E402
 
 
 def gaps_for(film: Film, f: dict, reqs: list, today: str):
@@ -94,10 +95,17 @@ def gaps_for(film: Film, f: dict, reqs: list, today: str):
                 out.append(("gap", f"at least {rule['min_tools']} AI tools; the film lists {len(tools)}{src}"))
         elif k == "runtime":
             s = facts.get("seconds")
-            if s and rule.get("max_s") and s > rule["max_s"]:
-                out.append(("gap", f"runtime {s} s is over the {rule['max_s']} s limit{src}"))
+            lo = rule.get("min_s", rule.get("min_seconds"))
+            hi = rule.get("max_s", rule.get("max_seconds"))
+            if not s:
+                out.append(("gap", f"runtime unknown{src}"))
+            elif hi is not None and s > hi:
+                out.append(("gap", f"runtime {s} s is over the {hi} s limit{src}"))
+            elif lo is not None and s < lo:
+                out.append(("gap", f"runtime {s} s is under the {lo} s minimum{src}"))
         elif k == "deliverable":
-            miss = [n for n in rule.get("needs", []) if not deliv.get(n)]
+            needs = rule.get("needs") or ([rule["name"]] if rule.get("name") else [])
+            miss = [n for n in needs if not deliv.get(n)]
             if miss:
                 out.append(("gap", f"needs {', '.join(miss)}, which the film does not have yet{src}"))
         else:
@@ -144,15 +152,18 @@ def main():
         st = film.stages.get(e["when"], {}).get("status", e["when"])
         sub = e.get("submission") or f.get("submitted")
         if st == "submitted":
-            conf = (sub or {}).get("confirmation", "") + " " + " ".join(str((sub or {}).get(k, "")) for k in ("order", "tracking", "receipt"))
-            c = conf.strip()
-            if not sub or not c or re.search(r"not yet|pending|not recorded", c, re.I):
-                out.append(("fail", f"status submitted without a confirmation (order or tracking number, receipt, the platform's confirmation): {c or 'none'}"))
-            elif not re.search(r"\d{3,}", c):
-                out.append(("warn", f"confirmation recorded without a reference number: {c}"))
-            fee = str((sub or {}).get("fee", ""))
-            if re.search(r"[1-9]", fee) and not (sub or {}).get("receipt_checked") and re.search(r"not yet checked|to confirm", json.dumps(sub) + json.dumps(fees.get(fid, {}))):
-                out.append(("warn", f"paid entry ({fee}): the receipt is not checked yet"))
+            if not confirmed(sub):
+                out.append(("fail", "submitted without filmmaker or platform confirmation"))
+            elif not any(re.search(r"\d{3,}", str(sub.get(k, ""))) for k in ("confirmation", "tracking", "order", "receipt")):
+                out.append(("warn", "confirmation recorded without a reference number"))
+            sub = sub if isinstance(sub, dict) else {}
+            amount, _ = payment(sub.get("fee"))
+            if amount is None:
+                out.append(("warn", "entry fee unknown, check the receipt"))
+            if (amount or sub.get("paid")) and sub.get("receipt_checked") is not True:
+                out.append(("warn", "paid entry, receipt not checked"))
+            if amount == 0 and sub.get("paid"):
+                out.append(("warn", "payment marked paid with a zero fee, verify the record"))
         elif f.get("deadline", "")[:10] and re.match(r"\d{4}-\d{2}-\d{2}$", f["deadline"][:10]) and f["deadline"][:10] < a.today:
             out.append(("warn", f"deadline {f['deadline'][:10]} has passed and the entry is not submitted"))
         if not f.get("sources"):
@@ -160,6 +171,8 @@ def main():
         fee = fees.get(fid)
         if fee is None or not (fee.get("free") or fee.get("steps") or fee.get("unknown")):
             out.append(("warn", "fee not recorded as price steps (fees.json)"))
+        elif st != "submitted" and fee_today(fee, a.today)[0] is None:
+            out.append(("warn", "no applicable fee, check the current form"))
         reqs = f.get("requirements", []) + overlay.get(fid, [])
         out += gaps_for(film, f, reqs, a.today)
         if not reqs:

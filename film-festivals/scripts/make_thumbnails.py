@@ -10,10 +10,10 @@ to 16:9 and resized to the master's size. A variant may add words in the film's 
 soft dark gradient on the words' side, with a soft shadow: a line or lines of text in a font file, or a wordmark
 from an image (PNG with alpha, or SVG through rsvg-convert). "none" is the clean picture.
 
-  uv run --script make_thumbnails.py thumbnails.json --out 13-final/launch/out/festival/thumbs
-      festival versions, no logo: <slug>-festival-thumb-<n>-<shot>-<clean|variant>-<W>x<H>.jpg at every size in
+  python3 make_thumbnails.py thumbnails.json --out 13-final/launch/out/festival/thumbs
+      clean festival versions by default, add words with --variants KEY: <slug>-festival-thumb-<n>-<shot>-<clean|variant>-<W>x<H>.jpg at every size in
       "festival_sizes" (default 1920x1080 and the master's size), JPEG quality 92 (--quality)
-  uv run --script make_thumbnails.py thumbnails.json --out 13-final/launch/out/thumbs --youtube --ver v01
+  python3 make_thumbnails.py thumbnails.json --out 13-final/launch/out/thumbs --youtube --ver v01
       YouTube versions with the logo: thumb-<n>-<shot>-<variant>-<ver>.jpg (1280x720, under 2 MB) and .png (full size)
   --only 1 3      only those options;   --variants none en   only those variants
 
@@ -24,7 +24,8 @@ strength], logo [x, y, width] for --youtube). Choose frames by looking at 1:1 fa
 mid-word mouth, no motion blur.
 
 Never replaces a file. Writes a record beside the files (<out>/thumbs-record.json, or thumbs-<ver>.json) with every
-file's SHA-256, the data file's and the master's. Needs ffmpeg and ffprobe; rsvg-convert for an SVG wordmark or logo.
+file's SHA-256, the data file's and the master's. Needs ffmpeg, ffprobe, numpy,
+opencv-python-headless and pillow (or `uv run`); rsvg-convert for an SVG wordmark or logo.
 """
 from __future__ import annotations
 
@@ -37,9 +38,13 @@ import tempfile
 from functools import lru_cache
 from pathlib import Path
 
-import cv2
-import numpy as np
-from PIL import Image, ImageDraw, ImageFont
+try:   # needed to make pictures; --help (and --check) run without them
+    import cv2
+    import numpy as np
+    from PIL import Image, ImageDraw, ImageFont
+    MISSING = ""
+except ImportError as e:
+    MISSING = e.name
 
 HI_RGB = "flags=lanczos+accurate_rnd+full_chroma_int:in_color_matrix=bt709:in_range=tv"
 D: dict = {}
@@ -206,8 +211,8 @@ def sha(p: Path) -> str:
 def save(im: Image.Image, p: Path, **kw) -> dict:
     if p.exists():
         raise SystemExit(f"exists, not replaced: {p}")
-    tmp = p.with_name(p.stem + ".part" + p.suffix)
-    im.save(tmp, **kw)
+    tmp = p.with_name(p.name + ".part")   # ends in .part, so freeze.sh skips it
+    im.save(tmp, format=Image.registered_extensions()[p.suffix.lower()], **kw)
     os.replace(tmp, p)
     print(p.name, p.stat().st_size)
     return {"file": p.name, "bytes": p.stat().st_size, "sha256": sha(p)}
@@ -224,10 +229,14 @@ def main() -> None:
     ap.add_argument("--variants", nargs="*")
     ap.add_argument("--quality", type=int, default=92, help="JPEG quality (default 92)")
     a = ap.parse_args()
+    if MISSING:
+        raise SystemExit(f"missing Python module {MISSING}: pip install 'numpy<2.2' opencv-python-headless pillow, or run it with uv run")
     D = json.loads(a.data.read_text(encoding="utf-8"))
     BASE = a.data.resolve().parent
     W, H = probe(BASE / D["master"])
-    keys = a.variants or ["none"] + [v["key"] for v in D.get("variants", []) if v["key"] != "none"]
+    keys = a.variants or ["none"]
+    if a.youtube and not a.variants:
+        keys += [v["key"] for v in D.get("variants", []) if v["key"] != "none"]
     a.out.mkdir(parents=True, exist_ok=True)
     slug = D.get("slug", "film")
     files = {}
@@ -240,7 +249,7 @@ def main() -> None:
                 stem = f"thumb-{o['n']}-{o['shot']}-{v}-{a.ver}"
                 files[stem + ".jpg"] = save(img.resize((1280, 720), Image.LANCZOS), a.out / f"{stem}.jpg", quality=a.quality)
                 if files[stem + ".jpg"]["bytes"] >= 2_000_000:
-                    raise SystemExit(f"{stem}.jpg is over YouTube's 2 MB")
+                    raise SystemExit(f"{stem}.jpg reaches the local 2 MB target")
                 files[stem + ".png"] = save(img, a.out / f"{stem}.png", compress_level=6)
             else:
                 for w, h in [tuple(s) for s in D.get("festival_sizes", [[1920, 1080], [W, H]])]:

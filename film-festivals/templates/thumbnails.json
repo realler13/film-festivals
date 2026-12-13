@@ -1,7 +1,7 @@
 {
  "_about": "Thumbnail options for make_thumbnails.py. Each option is one real frame of the master (zero-based film frame), cropped to 16:9 (crop: x, y, width in master pixels; height = width x 9/16) and resized to the master's size: nothing generated. words: the box the words are fitted into, in output pixels (x0, y0, x1, y1); shade: a dark gradient on the words' side (left, right or around), strength 0..1; logo: top-left corner and width, used only with --youtube. Choose frames by looking at 1:1 face crops: eyes open, no blink, no mid-word mouth, no motion blur. Fonts and the wordmark are the film's own (paths relative to this file).",
  "slug": "<slug>",
- "master": "../../master/out/<slug>-master-vNN.mov",
+ "master": "../../master/out/<slug>-4k-master-vNN.mov",
  "fps": 30,
  "colour": [255, 176, 112],
  "logo": "<a logo SVG, only for --youtube>",

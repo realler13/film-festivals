@@ -1,5 +1,5 @@
 {
- "_about": "How to submit, per festival: the plan the packages and the page are built from. Hand data. 'when' is a stage key from film.json. 'files' are keys of film.json files; in 'steps' a {key} token becomes that file's path (in SUBMIT.md, from the project; in the upload folder's pages, from the upload folder). 'fields' are [form field, value] in the form's order; a value 'paperwork:<heading start>' is that section of PAPERWORK.md. 'submission' is written only from a confirmation (an order or tracking number, a receipt, the platform's confirmation page), never from intent. Deadlines, fees and links are read from festivals.json, never typed here. No absolute paths: name files by key.",
+ "_about": "How to submit, per festival: the plan the packages and the page are built from. Hand data. 'when' is a stage key from film.json. 'files' are keys of film.json files; in 'steps' a {key} token becomes that file's path (in SUBMIT.md, from the project; in the upload folder's pages, from the upload folder). 'fields' are [form field, value] in the form's order; a value 'paperwork:<heading start>' is that section of PAPERWORK.md. 'submission' is written only from a confirmation (the filmmaker confirms submission, or there is an order, tracking number, receipt or platform confirmation), never from intent. Deadlines, fees and links are read from festivals.json, never typed here. No absolute paths: name files by key.",
  "hold_from": {"date": null, "label": "Held for the next film", "words": "<the filmmaker's words when a hold is decided>", "source": "<who relayed it, when>"},
  "festivals": [
   {
@@ -14,7 +14,7 @@
     "Upload the screener ({screener-1080-subs}) or paste the private link.",
     "Attach the still ({still-1}).",
     "Paste the fields below in order; read and tick the rights box yourself.",
-    "Check the fee shown matches the fee on the page for today, then pay only after saying yes to the amount."
+    "Check the fee in the form. Hold paid entries until fee spending is authorized."
    ],
    "fields": [
     ["Title", "<Title>"],
@@ -24,7 +24,7 @@
     ["Credits", "paperwork:Credits"]
    ],
    "after": ["Keep the confirmation email and the order number.", "Record the submission with its order number in submit.json."],
-   "unconfirmed": ["The late deadline's fee was read on an aggregator page only."],
+   "unconfirmed": ["Verify the fee in the form."],
    "submission": null
   }
  ],

@@ -27,6 +27,7 @@ import datetime as dt
 import json
 import re
 import sys
+sys.dont_write_bytecode = True   # leave no __pycache__ in the skills
 from collections import Counter
 from pathlib import Path
 
@@ -79,7 +80,7 @@ def main():
             due.append(f"audit {age} days old")
         if reaudit and reaudit <= a.today:
             due.append(f"re-audit date {reaudit}")
-        rows.append({"id": fid, "name": f["name"], "skipped_by": who, "reason": rec, "deadline": f.get("deadline", ""),
+        rows.append({"id": fid, "name": f["name"], "skipped_by": who, "reason": (skips.get(fid) or {}).get("note") or (skips.get(fid) or {}).get("words") or au.get("recorded_reason") or rec, "deadline": f.get("deadline", ""),
                      "last_audit": last, "reason_holds": holds, "audit_says": au.get("recommendation", ""),
                      "why": au.get("why", ""), "due": due})
     c = Counter(r["reason_holds"] for r in rows)
